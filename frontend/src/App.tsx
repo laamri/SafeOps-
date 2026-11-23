@@ -16,7 +16,7 @@ import { FakeCheckout } from './billing/FakeCheckout';
  *   /                 landing          /signup/:step        signup flow
  *   /login, /app/:page                 organization space
  *   /q/:code          queue (QR)       /q/:code/rdv         book by email
- *   /t/:id            ticket           /rdv/:token          manage an appointment
+ *   /t/:token         ticket           /rdv/:token          manage an appointment
  *   /platform/:page   platform console (SUPER_ADMIN, SUPPORT)
  */
 const PROTOTYPE_PAGES = /^\/(q|t|rdv)(\/|$)/;
@@ -38,7 +38,7 @@ export default function App() {
       <Route path="/app/:page">{params => <OrgSpace page={params.page} />}</Route>
       <Route path="/q/:code/rdv">{params => <BookingPage code={params.code} />}</Route>
       <Route path="/q/:code">{params => <PublicQueuePage code={params.code} />}</Route>
-      <Route path="/t/:id">{params => <TicketPage id={params.id} />}</Route>
+      <Route path="/t/:token">{params => <TicketPage token={params.token} />}</Route>
       <Route path="/rdv/:token">{params => <ManageAppointmentPage token={params.token} />}</Route>
       <Route path="/billing/checkout/fake" component={FakeCheckout} />
       <Route path="/platform">{() => <PlatformConsole page="organizations" />}</Route>

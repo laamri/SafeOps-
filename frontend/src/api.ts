@@ -10,8 +10,8 @@
  * the screens show a locked badge or a limit, and the server refuses the same thing again (403
  * MODULE_LOCKED, 409 PLAN_LIMIT), with the code the screens translate.
  *
- * Only the public customer pages still run on the in-memory PROTOTYPE store (./api-memory.ts),
- * and say so on screen.
+ * Since step 2D the public customer pages (QR code, ticket, booking, management link) are on the
+ * real backend too.
  * The types and the error codes are the contract the screens rely on.
  */
 import * as memory from './api-memory';
@@ -169,13 +169,39 @@ export type DowngradeChoice = {
 
 // ---------------------------------------------------------------- public (customers, no account)
 
-export type PublicQueue = {
+/**
+ * A queue reached by its QR code. UNAVAILABLE is the one neutral state (suspended, cancelled,
+ * unpaid, read-only site): the server then gives nothing else.
+ */
+export type PublicState = 'OPEN' | 'CLOSED' | 'UNAVAILABLE';
+export type PublicSite = { orgType: OrgType; siteName: string; city: string; address: string; shortName: string; color: string; tint: string };
+export type PublicQueue = PublicSite & {
+  code: string; state: PublicState; queueName: string; waiting: number; estimatedWaitMinutes: number; opensAt: string; closesAt: string;
+};
+/** A ticket followed by its random token. token: only in the answer that created it. */
+export type PublicTicket = {
+  token: string | null; code: string; status: TicketStatus; queueName: string; queueCode: string; counter: string;
+  position: number; estimatedWaitMinutes: number; createdAt: string; calledAt: string | null; readOnly: boolean;
+  orgType: OrgType; siteName: string; shortName: string; color: string; tint: string;
+};
+/** A free slot: an instant, and its Casablanca day and time as the server computed them. */
+export type Slot = { startsAt: string; day: string; time: string };
+export type Slots = { state: 'OPEN' | 'UNAVAILABLE'; slotMinutes: number; slots: Slot[] };
+export type BookingInput = { email: string; name: string; startsAt: string; reason: string };
+/** An appointment seen from its management link. token: only in the answer of the booking. */
+export type PublicAppointment = {
+  token: string | null; startsAt: string; reason: string; status: AppointmentStatus; customerName: string | null; email: string;
+  queueName: string | null; queueCode: string | null; canChange: boolean;
+  orgType: OrgType; siteName: string | null; city: string | null; address: string | null; shortName: string | null; color: string | null; tint: string | null;
+};
+
+/** The prototype store's shapes (to be removed with it). */
+export type PrototypePublicQueue = {
   code: string; available: boolean; orgType: OrgType;
   queueName: string; open: boolean; waiting: number; estimatedWaitMinutes: number;
   siteName: string; city: string; address: string; shortName: string; color: string; tint: string;
   opensAt: string; closesAt: string;
 };
-export type BookingInput = { email: string; name: string; startsAt: string; reason: string };
 export type Booking = { appointment: Appointment; manageLink: string };
 
 // ---------------------------------------------------------------- signup
@@ -216,6 +242,8 @@ export const ERROR_CODES = [
   'UNAUTHENTICATED', 'NO_ORGANIZATION', 'PLATFORM_UNAVAILABLE', 'EMAIL_TAKEN', 'WEAK_PASSWORD', 'EMAIL_NOT_VERIFIED',
   'NOT_PENDING_PAYMENT', 'INVALID_TOKEN', 'QUEUE_HAS_TICKETS', 'CONFLICT', 'INVALID_TRANSITION',
   'NOTHING_TO_PAY', 'PRICE_NOT_SET', 'PAYMENT_PROVIDER_UNAVAILABLE', 'UNAVAILABLE', 'INVALID_INPUT', 'IDENTITY_UNAVAILABLE',
+  // the customer pages' anti-abuse limits
+  'RATE_LIMITED', 'TOO_MANY_TICKETS',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 
@@ -315,14 +343,17 @@ export const api = {
   confirmChoice: server.confirmChoice,
   payNow: server.payNow,
 
-  // public customer pages: reached by QR code or link, no account - PROTOTYPE store (step 2B)
-  publicQueue: (code: string) => memory.call(() => memory.publicQueue(code)),
-  takeTicket: (code: string, name: string) => memory.call(() => memory.takeTicket(code, name)),
-  ticket: (id: string) => memory.call(() => memory.ticket(id)),
-  cancelTicket: (id: string) => memory.call(() => memory.cancelTicket(id)),
-  bookAppointment: (code: string, input: BookingInput) => memory.call(() => memory.bookAppointment(code, input)),
-  appointmentByToken: (token: string) => memory.call(() => memory.appointmentByToken(token)),
-  cancelAppointmentByToken: (token: string) => memory.call(() => memory.cancelAppointmentByToken(token)),
+  // public customer pages: reached by the QR code or a link, no account - real backend
+  publicQueue: server.publicQueue,
+  takeTicket: server.takeTicket,
+  ticket: server.ticket,
+  cancelTicket: server.cancelTicket,
+  bookingSlots: server.bookingSlots,
+  bookAppointment: server.bookAppointment,
+  appointmentByToken: server.appointmentByToken,
+  appointmentSlots: server.appointmentSlots,
+  cancelAppointment: server.cancelAppointment,
+  moveAppointment: server.moveAppointment,
 
   // signup - real backend (e-mail and payment are simulated on the server)
   signup: server.signupDraft,

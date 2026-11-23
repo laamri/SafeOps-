@@ -11,7 +11,7 @@ import {
   ApiError,
   type Appointment, type AppointmentStatus, type AuditCode, type AuditEntry, type Booking, type BookingInput, type Checkout,
   type Counter, type Dashboard, type DowngradeChoice, type ErrorCode, type ModuleCode, type OnboardingInput, type Organization,
-  type OrgStatus, type OrgType, type Plan, type PlanChange, type PlanCode, type PlatformAuditEntry, type PlatformOrg, type PublicQueue, type Queue,
+  type OrgStatus, type OrgType, type Plan, type PlanChange, type PlanCode, type PlatformAuditEntry, type PlatformOrg, type PrototypePublicQueue as PublicQueue, type Queue,
   type QueueInput, type Role, type Scenario, type Session, type SignupDraft, type Site, type SiteInput,
   type StaffInput, type StaffMember, type SuspensionReason, type Ticket, type TicketStatus,
 } from './api';

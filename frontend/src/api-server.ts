@@ -6,10 +6,13 @@
  *   /api/platform/admin/**               platform-service: the provider's console
  *   /api/queues, /api/tickets, /api/stats queue-service (staff side)
  *   /api/appointments                    appointment-service (staff side)
+ *   /api/public/queues, /api/public/tickets        queue-service (customers, no account)
+ *   /api/public/booking, /api/public/appointments  appointment-service (customers, no account)
  */
 import {
   ApiError, type AuditEntry, type AuditQuery, type BillingOverview, type DowngradeChoice, type FullStats, type PaymentToReview,
   type PlanChange, type PlatformAuditEntry, type PlatformOrg, type Role, type SimpleStats, type SupportGrant,
+  type BookingInput, type PublicAppointment, type PublicQueue, type PublicTicket, type Slots,
   type Appointment, type Checkout, type Counter, type Dashboard, type OnboardingInput, type OrgStatus, type OrgType,
   type Plan, type PlanCode, type Queue, type QueueInput, type Session, type SignupDraft, type Site, type SiteInput,
   type StaffInput, type StaffMember, type Ticket,
@@ -327,3 +330,76 @@ export async function payNow() {
   const { redirectUrl } = await http<{ redirectUrl: string }>('POST', '/api/platform/billing/checkout');
   window.location.assign(redirectUrl);
 }
+
+// ---------------------------------------------------------------- customers (no account)
+
+/**
+ * A random id this browser keeps, sent with a new ticket: the server caps the active tickets of one
+ * device. Not a secret and not an identity (clearing the browser's data makes a new one).
+ */
+function deviceId(): string {
+  const key = 'tiko-device';
+  try {
+    let id = localStorage.getItem(key);
+    if (!id) {
+      id = crypto.randomUUID();
+      localStorage.setItem(key, id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
+
+const enc = encodeURIComponent;
+const PUBLIC = { auth: false } as const;
+
+type ServerSite = { organizationType: OrgType | null; siteName: string | null; city?: string | null; address?: string | null; shortName: string | null; color: string | null; tint: string | null };
+type ServerPublicQueue = ServerSite & {
+  code: string; state: PublicQueue['state']; queueName: string | null; waiting: number | null; estimatedWaitMinutes: number | null; opensAt: string | null; closesAt: string | null;
+};
+type ServerPublicTicket = ServerSite & Omit<PublicTicket, 'orgType' | 'siteName' | 'shortName' | 'color' | 'tint'>;
+type ServerPublicAppointment = ServerSite & Omit<PublicAppointment, 'orgType' | 'siteName' | 'city' | 'address' | 'shortName' | 'color' | 'tint'>;
+
+const site = (s: ServerSite) => ({
+  orgType: s.organizationType ?? 'clinic', siteName: s.siteName ?? '', city: s.city ?? '', address: s.address ?? '',
+  shortName: s.shortName ?? '', color: s.color ?? '', tint: s.tint ?? '',
+});
+
+export async function publicQueue(code: string): Promise<PublicQueue> {
+  const q = await http<ServerPublicQueue>('GET', `/api/public/queues/${enc(code)}`, undefined, PUBLIC);
+  return {
+    ...site(q), code: q.code, state: q.state, queueName: q.queueName ?? '', waiting: q.waiting ?? 0,
+    estimatedWaitMinutes: q.estimatedWaitMinutes ?? 0, opensAt: q.opensAt ?? '', closesAt: q.closesAt ?? '',
+  };
+}
+
+const publicTicket = (t: ServerPublicTicket): PublicTicket => {
+  const { organizationType: _type, city: _city, address: _address, ...rest } = t;
+  return { ...rest, ...site(t) };
+};
+
+/** A ticket for this queue. The answer carries the tracking token, once: the page goes to /t/<token>. */
+export async function takeTicket(code: string, name: string, email = ''): Promise<PublicTicket> {
+  return publicTicket(await http<ServerPublicTicket>('POST', `/api/public/queues/${enc(code)}/tickets`,
+    { name: name.trim() || null, email: email.trim() || null }, { ...PUBLIC, headers: { 'X-Tiko-Device': deviceId() } }));
+}
+export const ticket = async (token: string) => publicTicket(await http<ServerPublicTicket>('GET', `/api/public/tickets/${enc(token)}`, undefined, PUBLIC));
+export const cancelTicket = async (token: string) => publicTicket(await http<ServerPublicTicket>('POST', `/api/public/tickets/${enc(token)}/cancel`, undefined, PUBLIC));
+
+const publicAppointment = (a: ServerPublicAppointment): PublicAppointment => {
+  const s = site(a);
+  return { ...a, orgType: s.orgType, siteName: a.siteName, city: a.city ?? null, address: a.address ?? null, shortName: a.shortName, color: a.color, tint: a.tint };
+};
+
+export const bookingSlots = (code: string) => http<Slots>('GET', `/api/public/booking/${enc(code)}/slots?days=14`, undefined, PUBLIC);
+export const bookAppointment = async (code: string, input: BookingInput) =>
+  publicAppointment(await http<ServerPublicAppointment>('POST', `/api/public/booking/${enc(code)}`,
+    { email: input.email.trim(), name: input.name.trim() || null, reason: input.reason.trim() || null, startsAt: input.startsAt }, PUBLIC));
+export const appointmentByToken = async (token: string) =>
+  publicAppointment(await http<ServerPublicAppointment>('GET', `/api/public/appointments/${enc(token)}`, undefined, PUBLIC));
+export const appointmentSlots = (token: string) => http<Slots>('GET', `/api/public/appointments/${enc(token)}/slots?days=14`, undefined, PUBLIC);
+export const cancelAppointment = async (token: string) =>
+  publicAppointment(await http<ServerPublicAppointment>('POST', `/api/public/appointments/${enc(token)}/cancel`, undefined, PUBLIC));
+export const moveAppointment = async (token: string, startsAt: string) =>
+  publicAppointment(await http<ServerPublicAppointment>('POST', `/api/public/appointments/${enc(token)}/move`, { startsAt }, PUBLIC));

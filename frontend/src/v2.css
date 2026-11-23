@@ -290,3 +290,7 @@ small.cell-sub.inline-sub { display: inline; margin: 0 4px 0 0; }
 .stats-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
 .plain-input { border: 1px solid hsl(var(--border)); border-radius: 10px; padding: 8px 10px; font: inherit; background: transparent; color: inherit; min-width: 0; }
 .qr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
+/* step 2D: free slots by day, scrolls sideways on a phone instead of widening the page */
+.slot-picker { display: grid; gap: 10px; min-width: 0; }
+.day-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.day-row .slot.day { flex: none; white-space: nowrap; }
