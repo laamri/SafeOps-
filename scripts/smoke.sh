@@ -11,6 +11,10 @@
 #   5. plans, modules, roles, support access: the limits and modules are in the plan table, the
 #      last-ORG_ADMIN trigger and the support grants' row-level security exist, and every new
 #      endpoint (audit, exports, statistics, transfer, support access) refuses a caller without a token
+#   6. customers without an account: unknown codes and links find nothing, a ticket id is not a
+#      token, the internal code lookup is for signed services only, reads are rate limited
+#
+# On Windows (Git Bash), run with MSYS_NO_PATHCONV=1 so container paths are not rewritten.
 #
 # Exit code 0 only if every check passed. Prints no secret.
 set -uo pipefail
@@ -136,6 +140,22 @@ check "ticket transfer, no token" 401 "$(http_code -X POST "${FORGED[@]}" -H 'Co
 # the provider's context is resolved by the platform only for the gateway (a signed service call)
 status="$($DC exec -T api-gateway sh -c "wget -S -q -O /dev/null 'http://platform-service:8085/internal/context?subject=x&organization=00000000-0000-0000-0000-000000000001' 2>&1" | grep -oE 'HTTP/[0-9.]+ [0-9]+' | tail -n1 | awk '{print $2}')"
 check "the internal context (support access) refuses an unsigned caller" 401 "${status:-none}"
+
+# ---------------------------------------------------------------- 6. the customer side (2D)
+echo "6. customers without an account: codes, tokens, limits"
+TOKEN43="AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde"
+check "an unknown QR code finds nothing (no token needed)" 404 "$(http_code "$GATEWAY/api/public/queues/no-such-code")"
+check "an unknown ticket token finds nothing" 404 "$(http_code "$GATEWAY/api/public/tickets/$TOKEN43")"
+check "a ticket id is not a tracking token" 404 "$(http_code "$GATEWAY/api/public/tickets/00000000-0000-0000-0000-000000000001")"
+check "booking on an unknown QR code finds nothing" 404 "$(http_code "$GATEWAY/api/public/booking/no-such-code/slots")"
+check "an unknown management link finds nothing" 404 "$(http_code "$GATEWAY/api/public/appointments/$TOKEN43")"
+check "queue-service resolves a public code for appointment-service only (signed)" 401 \
+  "$($DC exec -T api-gateway sh -c "wget -S -q -O /dev/null 'http://queue-service:8081/internal/public-queues/x' 2>&1" | grep -oE 'HTTP/[0-9.]+ [0-9]+' | tail -n1 | awk '{print $2}')"
+QDB="$(value QUEUE_DB_NAME queue)"
+check "tickets store only the hash of their tracking token" "varchar" "$(super "$QDB" "SELECT CASE WHEN count(*) = 2 THEN 'varchar' END FROM information_schema.columns WHERE table_name = 'ticket' AND column_name IN ('tracking_hash', 'device_hash') AND data_type = 'character varying'")"
+# sent 16 at a time: the window is one minute, and a slow machine must not spread them over two
+limited="$(seq 1 160 | xargs -P 16 -I{} curl -s -o /dev/null -w '%{http_code}\n' "$GATEWAY/api/public/queues/no-such-code" | grep -c '^429$')"
+check "reads from one client are rate limited (120 a minute)" yes "$([ "$limited" -ge 1 ] && echo yes || echo no)"
 
 echo
 echo "$passed passed, $failed failed"

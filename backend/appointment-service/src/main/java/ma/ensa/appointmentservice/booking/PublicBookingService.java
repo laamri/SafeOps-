@@ -332,6 +332,7 @@ public class PublicBookingService {
             }
             return queue;
         } catch (QueueDirectory.Unavailable e) {
+            log.warn("public booking: {}", e.getMessage());
             throw unavailable();
         }
     }

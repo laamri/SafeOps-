@@ -46,14 +46,20 @@ public interface QueueDirectory {
             String path = "/internal/public-queues/" + code;
             Map<String, String> headers = signer.sign(TenantContext.service("appointment-service"), "GET", path);
             try {
-                var answer = http.get().uri(queueUrl + path).headers(h -> headers.forEach(h::set)).retrieve()
-                        .onStatus(status -> status.value() == 404, (request, response) -> {
-                            // unknown code: answered as null below
-                        })
-                        .toEntity(Queue.class);
-                return answer.getStatusCode().value() == 404 ? null : answer.getBody();
+                // an unknown code is a 404: answered as null without reading the error body
+                return http.get().uri(queueUrl + path).headers(h -> headers.forEach(h::set))
+                        .exchange((request, response) -> {
+                            int status = response.getStatusCode().value();
+                            if (status == 404) {
+                                return null;
+                            }
+                            if (status != 200) {
+                                throw new Unavailable("queue-service answered " + status + " for a public code");
+                            }
+                            return response.bodyTo(Queue.class);
+                        });
             } catch (RestClientException e) {
-                throw new Unavailable("queue-service did not answer for a public code");
+                throw new Unavailable("queue-service did not answer for a public code: " + e.getMessage());
             }
         }
     }
