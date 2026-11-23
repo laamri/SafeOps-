@@ -1,36 +1,39 @@
 package ma.ensa.platformservice.email;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import ma.ensa.tiko.messaging.EventTypes;
+import ma.ensa.tiko.messaging.Outbox;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 import java.time.Clock;
 import java.time.OffsetDateTime;
+import java.util.Map;
 import java.util.UUID;
 
 /**
- * SIMULATED e-mail: the message is stored in email_outbox (in the caller's transaction) and never
- * delivered. The log line names the recipient and subject only, never the body (it holds tokens).
+ * The e-mail is stored in email_outbox (status QUEUED) and an EmailQueued event in the outbox, both
+ * in the caller's transaction: a rolled-back signup sends nothing. Delivery happens afterwards,
+ * through the broker ({@link EmailDelivery}); a delivery failure never undoes what caused the e-mail.
  */
 @Component
 public class OutboxEmailSender implements EmailSender {
 
-    private static final Logger log = LoggerFactory.getLogger(OutboxEmailSender.class);
-
     private final JdbcClient jdbc;
+    private final Outbox outbox;
     private final Clock clock;
 
-    public OutboxEmailSender(JdbcClient jdbc, Clock clock) {
+    public OutboxEmailSender(JdbcClient jdbc, Outbox outbox, Clock clock) {
         this.jdbc = jdbc;
+        this.outbox = outbox;
         this.clock = clock;
     }
 
     @Override
     public void send(UUID organizationId, String recipient, String subject, String body) {
-        jdbc.sql("INSERT INTO email_outbox (id, organization_id, recipient, subject, body, created_at) VALUES (?, ?, ?, ?, ?, ?)")
-                .params(UUID.randomUUID(), organizationId, recipient, subject, body, OffsetDateTime.now(clock))
+        UUID id = UUID.randomUUID();
+        jdbc.sql("INSERT INTO email_outbox (id, organization_id, recipient, subject, body, created_at, status) VALUES (?, ?, ?, ?, ?, ?, 'QUEUED')")
+                .params(id, organizationId, recipient, subject, body, OffsetDateTime.now(clock))
                 .update();
-        log.info("simulated e-mail to {}: {}", recipient, subject);
+        outbox.add(EventTypes.EMAIL_QUEUED, 1, organizationId.toString(), Map.of("emailId", id.toString()));
     }
 }

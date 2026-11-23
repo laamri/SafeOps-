@@ -91,15 +91,6 @@ public class TenantContextAutoConfiguration {
         return new HttpOrganizationStandingSource(signer, platformUrl, serviceName);
     }
 
-    /** E-mails on behalf of an organization, through the platform's outbox (tiko.platform.url). */
-    @Bean
-    @ConditionalOnProperty(name = "tiko.platform.url")
-    @ConditionalOnMissingBean(OrganizationEmails.class)
-    OrganizationEmails organizationEmails(ContextSigner signer, @Value("${tiko.platform.url}") String platformUrl,
-                                          @Value("${spring.application.name:service}") String serviceName) {
-        return new HttpOrganizationEmails(signer, platformUrl, serviceName);
-    }
-
     /** What a customer may see of a site (public pages), asked from platform-service. */
     @Bean
     @ConditionalOnProperty(name = "tiko.platform.url")

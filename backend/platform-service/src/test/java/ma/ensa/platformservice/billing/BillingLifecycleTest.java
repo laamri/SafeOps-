@@ -162,6 +162,8 @@ class BillingLifecycleTest extends PlatformIntegrationTest {
         assertThat(org.count("SELECT count(*) FROM invoice WHERE organization_id = :org")).isEqualTo(1);
         assertThat(org.count("SELECT count(*) FROM status_history WHERE organization_id = :org")).isEqualTo(1);
         assertThat(org.value("SELECT name FROM organization WHERE id = :org")).isEqualTo("Organisation supprimée");
+        // the other services are asked through the broker (an event in the purge's transaction)
+        assertThat(org.count("SELECT count(*) FROM event_outbox WHERE organization_id = :org AND type = 'OrganizationPurgeRequested'")).isEqualTo(1);
         assertThat(identity.deleted).contains(org.youSubject);
     }
 

@@ -82,6 +82,19 @@ public class MessagingAutoConfiguration {
         return new Outbox(jdbc, codec, clock(clock));
     }
 
+    /** Customer e-mails of a service: an event to platform-service, never an HTTP call. */
+    @Bean
+    @ConditionalOnMissingBean(ma.ensa.tiko.context.OrganizationEmails.class)
+    ma.ensa.tiko.context.OrganizationEmails organizationEmails(Outbox outbox) {
+        return new OutboxOrganizationEmails(outbox);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    AuditTrail auditTrail(Outbox outbox) {
+        return new AuditTrail(outbox);
+    }
+
     @Bean
     @ConditionalOnMissingBean
     ProcessedEvents processedEvents(JdbcClient jdbc, PlatformTransactionManager transactions, ObjectProvider<Clock> clock) {

@@ -27,8 +27,10 @@ public class AppointmentService {
 
     private final AppointmentRepository appointments;
     private final OrganizationStanding.Source standing;
+    private final ma.ensa.tiko.messaging.AuditTrail audit;
 
-    public AppointmentService(AppointmentRepository appointments, OrganizationStanding.Source standing) {
+    public AppointmentService(AppointmentRepository appointments, OrganizationStanding.Source standing, ma.ensa.tiko.messaging.AuditTrail audit) {
+        this.audit = audit;
         this.appointments = appointments;
         this.standing = standing;
     }
@@ -90,10 +92,11 @@ public class AppointmentService {
         return toView(appointment);
     }
 
-    /** Regular export (EXPORT module): the site's appointments as CSV. */
-    @Transactional(readOnly = true)
+    /** Regular export (EXPORT module): the site's appointments as CSV. Recorded in the audit log. */
+    @Transactional
     public String exportCsv(String siteId) {
-        TenantContextHolder.require().requireRole(MANAGER, ORG_ADMIN);
+        TenantContext caller = TenantContextHolder.require().requireRole(MANAGER, ORG_ADMIN);
+        audit.record(caller, "DATA_EXPORTED", "appointments CSV");
         StringBuilder csv = new StringBuilder("starts_at;queue_id;reason;customer;status\n");
         for (Appointment a : appointments.findBySiteIdOrderByStartsAtAsc(siteId)) {
             csv.append(String.join(";", a.getStartsAt().toString(), String.valueOf(a.getQueueId()), cell(a.getReason()),
@@ -103,9 +106,10 @@ public class AppointmentService {
     }
 
     /** The FULL export (every plan, ORG_ADMIN): every appointment of the organization. */
-    @Transactional(readOnly = true)
+    @Transactional
     public List<java.util.Map<String, Object>> exportFull() {
-        TenantContextHolder.require().requireRole(ORG_ADMIN);
+        TenantContext caller = TenantContextHolder.require().requireRole(ORG_ADMIN);
+        audit.record(caller, "DATA_EXPORTED", "full export: appointments");
         return appointments.findAllByOrderByStartsAtAsc().stream().map(a -> {
             java.util.Map<String, Object> row = new java.util.LinkedHashMap<>();
             row.put("id", a.getId());

@@ -76,6 +76,26 @@ public class InMemoryMessageBus implements MessageBus {
         return deliveries;
     }
 
+    /**
+     * Tests: relays every outbox and delivers, again and again, until nothing moves (a consumer may
+     * write new events, e.g. an e-mail request becomes a queued e-mail). @return deliveries made
+     */
+    public int pump(OutboxRelay... relays) {
+        int deliveries = 0;
+        for (int round = 0; round < 50; round++) {
+            int published = 0;
+            for (OutboxRelay relay : relays) {
+                published += relay.drain();
+            }
+            int delivered = deliverAll();
+            deliveries += delivered;
+            if (published == 0 && delivered == 0) {
+                return deliveries;
+            }
+        }
+        throw new IllegalStateException("messages still moving after 50 rounds");
+    }
+
     /** At least once: the broker hands this event to its queues once more. */
     public synchronized void redeliver(EventEnvelope event) {
         for (Subscription s : subscriptions) {

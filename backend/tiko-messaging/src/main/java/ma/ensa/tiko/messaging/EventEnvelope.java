@@ -20,7 +20,8 @@ public record EventEnvelope(UUID id, String type, int version, String organizati
             throw new IllegalArgumentException("an event needs an id, a type, a version and a time");
         }
         organizationId = organizationId == null ? "" : organizationId;
-        payload = payload == null ? Map.of() : Map.copyOf(payload);
+        // a null value is kept (e.g. an invoice amount still to be confirmed): Map.copyOf would refuse it
+        payload = payload == null ? Map.of() : java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(payload));
     }
 
     public static EventEnvelope of(String type, int version, String organizationId, Map<String, Object> payload, Clock clock) {

@@ -51,6 +51,8 @@ class AppointmentModulesTest {
     static final Instant NOW = Instant.parse("2026-11-22T09:00:00Z");
 
     @Autowired
+    FakeEmails emails;
+    @Autowired
     WebApplicationContext context;
     @Autowired
     FilterRegistrationBean<TenantContextFilter> tenantContextFilter;
@@ -64,7 +66,7 @@ class AppointmentModulesTest {
     void setUp() throws Exception {
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(tenantContextFilter.getFilter()).build();
         FakeStanding.reset();
-        FakeEmails.SENT.clear();
+        emails.clear();
         try (Connection c = AppointmentTestDatabase.superuser(URL); Statement s = c.createStatement()) {
             s.execute("TRUNCATE appointment");
             for (String[] o : new String[][]{{"org-pro", "site-p"}, {"org-ess", "site-e"}}) {
@@ -88,8 +90,8 @@ class AppointmentModulesTest {
     @Test
     void remindersAreSentOnceOnProAndNeverOnEssentiel() throws Exception {
         assertThat(reminders.run(NOW)).isEqualTo(1);
-        assertThat(FakeEmails.SENT).extracting(FakeEmails.Sent::recipient).containsExactly("salma@org-pro.test");
-        assertThat(FakeEmails.SENT.get(0).subject()).isEqualTo("Rappel de votre rendez-vous");
+        assertThat(emails.sent()).extracting(FakeEmails.Sent::recipient).containsExactly("salma@org-pro.test");
+        assertThat(emails.sent().get(0).subject()).isEqualTo("Rappel de votre rendez-vous");
         // once only
         assertThat(reminders.run(NOW.plusSeconds(3600))).isZero();
         // a suspended organization reminds nobody
@@ -97,9 +99,9 @@ class AppointmentModulesTest {
             s.execute("UPDATE appointment SET reminder_sent_at = NULL");
         }
         FakeStanding.STATUS.put("org-pro", "SUSPENDED");
-        FakeEmails.SENT.clear();
+        emails.clear();
         assertThat(reminders.run(NOW)).isZero();
-        assertThat(FakeEmails.SENT).isEmpty();
+        assertThat(emails.sent()).isEmpty();
         try (Connection c = AppointmentTestDatabase.superuser(URL); Statement s = c.createStatement();
              ResultSet rs = s.executeQuery("SELECT count(*) FROM appointment WHERE reminder_sent_at IS NOT NULL")) {
             rs.next();

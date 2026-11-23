@@ -119,6 +119,11 @@ class AppointmentStandingTest {
         assertThat(appointments()).isZero();
     }
 
+    @Autowired
+    ma.ensa.tiko.messaging.InMemoryMessageBus bus;
+    @Autowired
+    ma.ensa.tiko.messaging.OutboxRelay relay;
+
     @Test
     void onlyThePlatformPurgesAndOnlyThatOrganization() throws Exception {
         book();
@@ -126,9 +131,18 @@ class AppointmentStandingTest {
             s.execute("INSERT INTO appointment (id, establishment_id, organization_id, site_id, queue_id, starts_at, reason, status, created_at)"
                     + " VALUES (gen_random_uuid(), 'site-b', 'org-b', 'site-b', 1, now(), 'b', 'BOOKED', now())");
         }
-        assertThat(mvc.perform(post("/internal/organizations/org-a/purge").with(signedAs(AGENT))).andReturn().getResponse().getStatus()).isEqualTo(403);
-        assertThat(mvc.perform(post("/internal/organizations/org-a/purge").with(signedAs(TenantContext.service("platform-service"))))
-                .andReturn().getResponse().getStatus()).isEqualTo(200);
+        // phase 3: asked through the broker (delivered twice: purged once), the HTTP path is gone
+        relay.drain();
+        bus.reset();
+        ma.ensa.tiko.messaging.EventEnvelope request = ma.ensa.tiko.messaging.EventEnvelope.of(
+                ma.ensa.tiko.messaging.EventTypes.ORGANIZATION_PURGE_REQUESTED, 1, "org-a", java.util.Map.of(), java.time.Clock.systemUTC());
+        bus.publish(request);
+        bus.redeliver(request);
+        bus.pump(relay);
         assertThat(appointments()).isEqualTo(1);
+        assertThat(bus.published(ma.ensa.tiko.messaging.EventTypes.ORGANIZATION_PURGED)).singleElement()
+                .satisfies(e -> assertThat(e.payload().get("deleted").toString()).contains("appointments=1"));
+        assertThat(mvc.perform(post("/internal/organizations/org-a/purge").with(signedAs(TenantContext.service("platform-service"))))
+                .andReturn().getResponse().getStatus()).isEqualTo(404);
     }
 }

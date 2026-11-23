@@ -56,6 +56,8 @@ class PublicBookingTest {
     }
 
     @Autowired
+    FakeEmails emails;
+    @Autowired
     WebApplicationContext context;
     @Autowired
     FilterRegistrationBean<TenantContextFilter> tenantContextFilter;
@@ -69,7 +71,7 @@ class PublicBookingTest {
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(tenantContextFilter.getFilter()).build();
         FakeStanding.reset();
         FakeQueues.reset();
-        FakeEmails.SENT.clear();
+        emails.clear();
         limits.clear();
         try (Connection c = AppointmentTestDatabase.superuser(URL); Statement s = c.createStatement()) {
             s.execute("TRUNCATE appointment");
@@ -107,10 +109,10 @@ class PublicBookingTest {
         String token = token(book("qr-a", "salma@client.test", free.get(0), "198.51.100.1"));
         assertThat(PublicTokens.wellFormed(token)).isTrue();
         // the confirmation goes through the outbox, with the management link; only the hash is stored
-        assertThat(FakeEmails.SENT).hasSize(1);
-        assertThat(FakeEmails.SENT.get(0).recipient()).isEqualTo("salma@client.test");
-        assertThat(FakeEmails.SENT.get(0).organizationId()).isEqualTo("org-a");
-        assertThat(FakeEmails.SENT.get(0).body()).contains("https://app.tiko.test/rdv/" + token);
+        assertThat(emails.sent()).hasSize(1);
+        assertThat(emails.sent().get(0).recipient()).isEqualTo("salma@client.test");
+        assertThat(emails.sent().get(0).organizationId()).isEqualTo("org-a");
+        assertThat(emails.sent().get(0).body()).contains("https://app.tiko.test/rdv/" + token);
         assertThat(single("SELECT manage_hash FROM appointment")).isEqualTo(PublicTokens.hash(token));
         assertThat(single("SELECT count(*) FROM appointment WHERE strpos(row(appointment.*)::text, '" + token + "') > 0")).isEqualTo("0");
         // the slot is no longer offered
@@ -128,7 +130,7 @@ class PublicBookingTest {
                 .content("{\"startsAt\":\"" + later + "\"}")).andReturn();
         assertThat(moved.getResponse().getStatus()).as(moved.getResponse().getContentAsString()).isEqualTo(200);
         assertThat(Instant.parse(JsonPath.read(moved.getResponse().getContentAsString(), "$.startsAt"))).isEqualTo(Instant.parse(later));
-        assertThat(FakeEmails.SENT).hasSize(2);
+        assertThat(emails.sent()).hasSize(2);
         assertThat(slots("qr-a")).contains(free.get(0)).doesNotContain(later);
 
         // cancel: once

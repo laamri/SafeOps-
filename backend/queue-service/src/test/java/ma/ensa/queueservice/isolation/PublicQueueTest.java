@@ -202,16 +202,69 @@ class PublicQueueTest {
         assertThat(mvc.perform(get("/api/queues/" + queue + "/counter").with(signedAs(agent))).andReturn().getResponse().getStatus()).isEqualTo(200);
     }
 
+    @Autowired
+    ma.ensa.tiko.messaging.InMemoryMessageBus bus;
+    @Autowired
+    ma.ensa.tiko.messaging.OutboxRelay relay;
+
+    /** Phase 3: the purge is asked through the broker, once per event, for that organization only. */
     @Test
-    void onlyThePlatformPurgesAndOnlyThatOrganization() throws Exception {
+    void aPurgeRequestRemovesThatOrganizationOnlyOnceAndConfirms() throws Exception {
         take("qr-org-a");
         take("qr-org-b");
-        TenantContext member = new TenantContext("admin-a", "", "org-a", "ACTIVE", "ORG_ADMIN", List.of("site-a"), false);
-        assertThat(mvc.perform(post("/internal/organizations/org-a/purge").with(signedAs(member))).andReturn().getResponse().getStatus()).isEqualTo(403);
-        assertThat(mvc.perform(post("/internal/organizations/org-a/purge")).andReturn().getResponse().getStatus()).isEqualTo(401);
-        assertThat(mvc.perform(post("/internal/organizations/org-a/purge").with(signedAs(TenantContext.service("platform-service"))))
-                .andReturn().getResponse().getStatus()).isEqualTo(200);
+        relay.drain();
+        bus.reset();
+        ma.ensa.tiko.messaging.EventEnvelope request = ma.ensa.tiko.messaging.EventEnvelope.of(
+                ma.ensa.tiko.messaging.EventTypes.ORGANIZATION_PURGE_REQUESTED, 1, "org-a", java.util.Map.of(), Clock.systemUTC());
+        bus.publish(request);
+        bus.redeliver(request); // at least once: delivered twice
+        bus.pump(relay);
         assertThat(tickets("org-a")).isZero();
         assertThat(tickets("org-b")).isEqualTo(1);
+        assertThat(bus.published(ma.ensa.tiko.messaging.EventTypes.ORGANIZATION_PURGED)).singleElement().satisfies(e -> {
+            assertThat(e.organizationId()).isEqualTo("org-a");
+            assertThat(e.text("service")).isEqualTo("queue-service");
+            assertThat(e.payload().get("deleted").toString()).contains("tickets=1");
+        });
+        // the old HTTP path is gone
+        assertThat(mvc.perform(post("/internal/organizations/org-a/purge").with(signedAs(TenantContext.service("platform-service"))))
+                .andReturn().getResponse().getStatus()).isEqualTo(404);
+    }
+
+    /** Phase 3: a ticket never waits for the broker; the events it causes wait in the outbox. */
+    @Test
+    void ticketsAndStaffActionsWorkWhileTheBrokerIsDownTheirEventsFlowAfterwards() throws Exception {
+        relay.drain();
+        bus.reset();
+        bus.setDown(true);
+        assertThat(take("qr-org-a").getResponse().getStatus()).isEqualTo(201);
+        TenantContext admin = new TenantContext("admin-a", "admin@org-a.test", "org-a", "ACTIVE", "ORG_ADMIN", List.of("site-a"), false);
+        assertThat(mvc.perform(post("/api/queues").with(signedAs(admin)).contentType(MediaType.APPLICATION_JSON)
+                .content("{\"siteId\":\"site-a\",\"name\":\"Analyses\",\"prefix\":\"B\",\"counter\":\"P2\",\"avgServiceMinutes\":5}"))
+                .andReturn().getResponse().getStatus()).isEqualTo(201);
+        assertThat(relay.drain()).isZero();
+        assertThat(relay.waiting()).isEqualTo(1);
+        bus.setDown(false);
+        bus.pump(relay);
+        assertThat(bus.published(ma.ensa.tiko.messaging.EventTypes.AUDIT_RECORDED)).singleElement().satisfies(e -> {
+            assertThat(e.organizationId()).isEqualTo("org-a");
+            assertThat(e.text("code")).isEqualTo("QUEUE_CREATED");
+            assertThat(e.text("actor")).isEqualTo("admin@org-a.test");
+            assertThat(e.text("detail")).isEqualTo("Analyses (B)");
+        });
+    }
+
+    /** Phase 3: the consumer dies after purging, before acknowledging: delivered again, purged and confirmed once. */
+    @Test
+    void aPurgeConsumerThatCrashesBeforeAcknowledgingPurgesOnce() throws Exception {
+        take("qr-org-a");
+        relay.drain();
+        bus.reset();
+        bus.crashAfterHandling(ma.ensa.queueservice.messaging.PurgeConsumer.QUEUE, 1);
+        bus.publish(ma.ensa.tiko.messaging.EventEnvelope.of(ma.ensa.tiko.messaging.EventTypes.ORGANIZATION_PURGE_REQUESTED, 1, "org-a",
+                java.util.Map.of(), Clock.systemUTC()));
+        bus.pump(relay);
+        assertThat(tickets("org-a")).isZero();
+        assertThat(bus.published(ma.ensa.tiko.messaging.EventTypes.ORGANIZATION_PURGED)).hasSize(1);
     }
 }

@@ -111,6 +111,8 @@ export const AUDIT_CODES = [
   'EMAIL_VERIFIED', 'STAFF_ROLE_CHANGED', 'STAFF_REMOVED', 'CANCELLATION_SCHEDULED', 'CANCELLATION_WITHDRAWN', 'ORG_PURGED',
   'PAYMENT_TO_REVIEW', 'PAYMENT_REVIEWED', 'GRACE_EXTENDED', 'SUPER_ADMIN_CREATED',
   'SUPPORT_ACCESS_GRANTED', 'SUPPORT_ACCESS_REVOKED', 'SUPPORT_ACCESS_USED',
+  // sent by queue- and appointment-service through the broker (AuditRecorded, OrganizationPurged)
+  'QUEUE_CREATED', 'QUEUE_UPDATED', 'QUEUE_DELETED', 'TICKET_TRANSFERRED', 'DATA_EXPORTED', 'SERVICE_DATA_PURGED',
 ] as const;
 export type AuditCode = (typeof AUDIT_CODES)[number];
 export type AuditEntry = { id: string; at: string; actor: string; code: AuditCode; detail: string };

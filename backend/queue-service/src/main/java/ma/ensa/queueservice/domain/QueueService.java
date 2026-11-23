@@ -43,9 +43,13 @@ public class QueueService {
     private final WeeklyHoursRepository hours;
     // after the line moved: "bientôt votre tour" (QueueFeatures depends on this class, hence the provider)
     private final org.springframework.beans.factory.ObjectProvider<QueueFeatures> soon;
+    // the organization's audit log, through the broker (AuditRecorded)
+    private final ma.ensa.tiko.messaging.AuditTrail audit;
 
     public QueueService(EstablishmentRepository sites, ServiceQueueRepository queues,
-                        TicketRepository tickets, WeeklyHoursRepository hours, org.springframework.beans.factory.ObjectProvider<QueueFeatures> soon) {
+                        TicketRepository tickets, WeeklyHoursRepository hours, org.springframework.beans.factory.ObjectProvider<QueueFeatures> soon,
+                        ma.ensa.tiko.messaging.AuditTrail audit) {
+        this.audit = audit;
         this.sites = sites;
         this.queues = queues;
         this.tickets = tickets;
@@ -73,24 +77,28 @@ public class QueueService {
         TenantContext caller = manager();
         Establishment site = site(caller, request.siteId());
         ServiceQueue queue = new ServiceQueue(site, request.name(), request.prefix(), request.avgServiceMinutes(), request.counter());
-        return toView(queues.save(queue));
+        QueueView created = toView(queues.save(queue));
+        audit.record(caller, "QUEUE_CREATED", queue.getName() + " (" + queue.getPrefix() + ")");
+        return created;
     }
 
     public QueueView updateQueue(Long queueId, QueueRequest request) {
-        manager();
+        TenantContext caller = manager();
         ServiceQueue queue = lockedQueue(queueId);
         queue.update(request.name(), request.prefix(), request.avgServiceMinutes(), request.counter());
+        audit.record(caller, "QUEUE_UPDATED", queue.getName() + " (" + queue.getPrefix() + ")");
         return toView(queue);
     }
 
     /** A queue that already handed out tickets is history: it can be closed, not deleted. */
     public void deleteQueue(Long queueId) {
-        manager();
+        TenantContext caller = manager();
         ServiceQueue queue = lockedQueue(queueId);
         if (tickets.existsByQueueId(queueId)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "QUEUE_HAS_TICKETS");
         }
         queues.delete(queue);
+        audit.record(caller, "QUEUE_DELETED", queue.getName() + " (" + queue.getPrefix() + ")");
     }
 
     // ---------------------------------------------------------------- counter

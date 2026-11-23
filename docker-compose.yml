@@ -150,9 +150,6 @@ services:
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       # plan prices are not decided: provisional TEST prices (centimes), only to try Stripe test mode
       PLATFORM_PROVISIONAL_PRICES: ${PLATFORM_PROVISIONAL_PRICES:-}
-      # purge of a cancelled organization in the other services
-      PLATFORM_SERVICES_QUEUEURL: http://queue-service:8081
-      PLATFORM_SERVICES_APPOINTMENTURL: http://appointment-service:8082
     volumes:
       - platform-secrets:/bootstrap:ro
     # internal only: no published port, reachable through the gateway

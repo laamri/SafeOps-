@@ -39,6 +39,10 @@ class AuditLogTest extends PlatformIntegrationTest {
     @Autowired
     @Qualifier("requestMappingHandlerMapping")
     RequestMappingHandlerMapping mappings;
+    @Autowired
+    ma.ensa.tiko.messaging.InMemoryMessageBus bus;
+    @Autowired
+    ma.ensa.tiko.messaging.OutboxRelay relay;
 
     final ContextSigner signer = new ContextSigner(KEY, Clock.systemUTC(), Duration.ofSeconds(30));
 
@@ -136,10 +140,8 @@ class AuditLogTest extends PlatformIntegrationTest {
     void theProvidersApiNeverAnswersCustomerData() throws Exception {
         BillingFixture org = BillingFixture.create("PRO", "ACTIVE", null, "2026-12-01");
         String canary = "canary-" + UUID.randomUUID();
-        mvc.perform(post("/internal/organizations/" + org.id + "/emails").with(as(TenantContext.service("queue-service")))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"recipient\":\"" + canary + "@client.test\",\"subject\":\"Bientôt votre tour - " + canary + "\",\"body\":\"Bonjour " + canary + "\"}"))
-                .andExpect(status().isOk());
+        MessagingSupport.customerEmail(bus, relay, org.id, canary + "@client.test", "Bientôt votre tour - " + canary, "Bonjour " + canary);
+        assertThat(org.count("SELECT count(*) FROM email_outbox WHERE organization_id = :org")).isEqualTo(1);
         List<String> endpoints = new ArrayList<>();
         for (Map.Entry<RequestMappingInfo, HandlerMethod> e : mappings.getHandlerMethods().entrySet()) {
             for (String pattern : e.getKey().getPathPatternsCondition().getPatternValues()) {

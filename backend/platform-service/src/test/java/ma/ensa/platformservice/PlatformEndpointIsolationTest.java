@@ -59,7 +59,7 @@ class PlatformEndpointIsolationTest extends PlatformIntegrationTest {
     static final Set<String> PUBLIC = Set.of("GET /api/platform/plans", "POST /api/platform/signup", "POST /api/platform/signup/verify",
             "POST /api/platform/webhooks/{provider}", "POST /api/platform/payments/fake/complete");
     static final Set<String> SERVICE = Set.of("GET /internal/context", "GET /internal/organizations/{organizationId}/standing",
-            "POST /internal/organizations/{organizationId}/emails", "GET /internal/organizations/{organizationId}/sites/{siteId}/card");
+            "GET /internal/organizations/{organizationId}/sites/{siteId}/card");
 
     /** The provider's API: SUPER_ADMIN / SUPPORT only, never a member of an organization (ProviderTest covers it in depth). */
     static final Map<String, Function<Org, MockHttpServletRequestBuilder>> PROVIDER_CASES = Map.ofEntries(
@@ -326,8 +326,6 @@ class PlatformEndpointIsolationTest extends PlatformIntegrationTest {
         requests.add(get("/internal/context").param("subject", B.subject(B.admin())));
         requests.add(get("/internal/organizations/" + B.id() + "/standing").param("site", B.site1().toString()));
         requests.add(get("/internal/organizations/" + B.id() + "/sites/" + B.site1() + "/card"));
-        requests.add(post("/internal/organizations/" + B.id() + "/emails").contentType(MediaType.APPLICATION_JSON)
-                .content("{\"recipient\":\"x@y.test\",\"subject\":\"s\",\"body\":\"b\"}"));
         PROVIDER_CASES.values().forEach(c -> requests.add(c.apply(B)));
         for (MockHttpServletRequestBuilder request : requests) {
             for (RequestPostProcessor forged : List.of(unsigned, wrongKey)) {

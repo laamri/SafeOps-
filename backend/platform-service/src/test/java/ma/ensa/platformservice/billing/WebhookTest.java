@@ -79,6 +79,37 @@ class WebhookTest extends PlatformIntegrationTest {
         assertThat(SignupTest.single("SELECT status FROM payment WHERE id = ?", p.paymentId())).isEqualTo("SUCCEEDED");
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    ma.ensa.tiko.messaging.InMemoryMessageBus bus;
+    @org.springframework.beans.factory.annotation.Autowired
+    ma.ensa.tiko.messaging.OutboxRelay relay;
+
+    /** Phase 3: the webhook never waits for the broker; its events wait in the outbox and flow afterwards. */
+    @Test
+    void aWebhookWorksWhileTheBrokerIsDownItsEventsFlowAfterwards() throws Exception {
+        bus.pump(relay);
+        bus.reset();
+        bus.setDown(true);
+        Pending p = pending("hook.brokerdown@example.com");
+        byte[] body = paid("evt_down_" + UUID.randomUUID(), NOW, p);
+        send(body, sign(body)).andExpect(status().isOk()).andExpect(jsonPath("$.outcome").value("APPLIED"));
+        assertThat(statusOf(p.organizationId())).isEqualTo("ACTIVE");
+        assertThat(relay.drain()).isZero();
+        assertThat(SignupTest.count("SELECT count(*) FROM event_outbox WHERE organization_id = ? AND type = 'PaymentRecorded' AND published_at IS NULL",
+                p.organizationId().toString())).isEqualTo(1);
+        bus.setDown(false);
+        bus.pump(relay);
+        assertThat(bus.published("PaymentRecorded")).anySatisfy(e -> {
+            assertThat(e.organizationId()).isEqualTo(p.organizationId().toString());
+            assertThat(e.payload()).containsKeys("paymentId", "amountMinor", "currency", "invoices").doesNotContainKey("email");
+        });
+        // the same signed event again: nothing new, not even an event
+        long recorded = bus.published("PaymentRecorded").size();
+        send(body, sign(body)).andExpect(status().isOk());
+        bus.pump(relay);
+        assertThat(bus.published("PaymentRecorded")).hasSize((int) recorded);
+    }
+
     @Test
     void aBadOrMissingSignatureIsRejectedAndChangesNothing() throws Exception {
         Pending p = pending("hook.badsig@example.com");

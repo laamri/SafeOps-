@@ -96,4 +96,13 @@ class InMemoryMessageBusTest {
         assertThat(received.text("number")).isEqualTo("F-2026-001");
         assertThat(new String(codec.encode(sent))).contains("\"organization_id\"").contains("\"occurred_at\"");
     }
+
+    @Test
+    void aNullValueTravelsAsNull() {
+        java.util.Map<String, Object> payload = new java.util.HashMap<>();
+        payload.put("amountMinor", null);
+        EventCodec codec = new EventCodec();
+        EventEnvelope received = codec.decode(codec.encode(EventEnvelope.of(EventTypes.INVOICE_ISSUED, 1, "org-a", payload, Clock.systemUTC())));
+        assertThat(received.payload()).containsEntry("amountMinor", null);
+    }
 }

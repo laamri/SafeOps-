@@ -173,6 +173,12 @@ export const fr = {
   'audit.SUPPORT_ACCESS_GRANTED': 'Accès support accordé',
   'audit.SUPPORT_ACCESS_REVOKED': 'Accès support retiré',
   'audit.SUPPORT_ACCESS_USED': 'Consultation par le support',
+  'audit.QUEUE_CREATED': 'File créée',
+  'audit.QUEUE_UPDATED': 'File modifiée',
+  'audit.QUEUE_DELETED': 'File supprimée',
+  'audit.TICKET_TRANSFERRED': 'Ticket transféré vers une autre file',
+  'audit.DATA_EXPORTED': 'Données exportées',
+  'audit.SERVICE_DATA_PURGED': 'Données d’un service effacées',
 
   // ---------------------------------------------------------------- prototype
 

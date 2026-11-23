@@ -44,16 +44,21 @@ class PlatformModulesTest extends PlatformIntegrationTest {
         assertThat(SignupTest.single("SELECT 'FULL_STATS' = ANY (modules) FROM plan WHERE code = 'ESSENTIEL'")).isEqualTo(false);
     }
 
+    @org.springframework.beans.factory.annotation.Autowired
+    ma.ensa.tiko.messaging.InMemoryMessageBus bus;
+    @org.springframework.beans.factory.annotation.Autowired
+    ma.ensa.tiko.messaging.OutboxRelay relay;
+
+    /** Phase 3: customer e-mails of the services arrive as events (no HTTP endpoint any more). */
     @Test
-    void customerEmailsGoThroughTheOutboxForServicesOnly() throws Exception {
+    void customerEmailsOfTheServicesArriveAsEventsAndAreDelivered() throws Exception {
         BillingFixture org = BillingFixture.create("PRO", "ACTIVE", null, "2026-12-01");
-        String body = "{\"recipient\":\"client@ex.test\",\"subject\":\"Bientôt votre tour - A-003\",\"body\":\"Bonjour\"}";
-        mvc.perform(post("/internal/organizations/" + org.id + "/emails").with(as(TenantContext.service("queue-service")))
-                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isOk());
-        assertThat(org.count("SELECT count(*) FROM email_outbox WHERE organization_id = :org AND recipient = 'client@ex.test'")).isEqualTo(1);
-        TenantContext admin = new TenantContext(org.youSubject, "", org.id.toString(), "ACTIVE", "ORG_ADMIN", List.of(), false);
-        mvc.perform(post("/internal/organizations/" + org.id + "/emails").with(as(admin))
-                .contentType(MediaType.APPLICATION_JSON).content(body)).andExpect(status().isForbidden());
+        MessagingSupport.customerEmail(bus, relay, org.id, "client@ex.test", "Bientôt votre tour - A-003", "Bonjour");
+        assertThat(org.count("SELECT count(*) FROM email_outbox WHERE organization_id = :org AND recipient = 'client@ex.test' AND status = 'SENT'")).isEqualTo(1);
+        // the old HTTP path is gone
+        TenantContext service = TenantContext.service("queue-service");
+        mvc.perform(post("/internal/organizations/" + org.id + "/emails").with(as(service)).contentType(MediaType.APPLICATION_JSON)
+                .content("{}")).andExpect(status().isNotFound());
     }
 
     @Test

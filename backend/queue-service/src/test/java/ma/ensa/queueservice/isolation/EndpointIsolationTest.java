@@ -131,8 +131,7 @@ class EndpointIsolationTest {
     static final java.util.Set<String> PUBLIC = java.util.Set.of("GET /api/public/queues/{code}", "POST /api/public/queues/{code}/tickets",
             "GET /api/public/tickets/{token}", "POST /api/public/tickets/{token}/cancel");
     /** platform-service only (signed SERVICE caller), see PublicQueueTest. */
-    static final java.util.Set<String> SERVICE = java.util.Set.of("POST /internal/organizations/{organizationId}/purge",
-            "GET /internal/public-queues/{code}");
+    static final java.util.Set<String> SERVICE = java.util.Set.of("GET /internal/public-queues/{code}");
 
     @Test
     void everyEndpointHasAnAttackCase() {

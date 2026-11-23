@@ -30,8 +30,10 @@ public class Invoices {
     private final Platform platform;
     private final Clock clock;
     private final Map<String, Integer> provisionalPrices = new HashMap<>();
+    private final ma.ensa.tiko.messaging.Outbox outbox;
 
-    public Invoices(JdbcClient jdbc, Platform platform, Clock clock, PlatformProperties properties) {
+    public Invoices(JdbcClient jdbc, Platform platform, Clock clock, PlatformProperties properties, ma.ensa.tiko.messaging.Outbox outbox) {
+        this.outbox = outbox;
         this.jdbc = jdbc;
         this.platform = platform;
         this.clock = clock;
@@ -107,7 +109,20 @@ public class Invoices {
                             INSERT INTO invoice (id, organization_id, number, kind, plan_code, period_start, period_end, amount_minor, due_date, status, issued_at)
                             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'OPEN', ?)""")
                     .params(id, organizationId, number, kind, plan, start, end, amount, due, OffsetDateTime.now(clock)).update();
-            return jdbc.sql("SELECT * FROM invoice WHERE id = ?").param(id).query(Invoices::invoice).single();
+            Invoice issued = jdbc.sql("SELECT * FROM invoice WHERE id = ?").param(id).query(Invoices::invoice).single();
+            // for an accounting connector (Odoo, docs/ODOO_HOOK.md): organization-level data only
+            java.util.Map<String, Object> event = new java.util.LinkedHashMap<>();
+            event.put("invoiceId", id.toString());
+            event.put("number", number);
+            event.put("kind", kind);
+            event.put("plan", plan);
+            event.put("periodStart", start.toString());
+            event.put("periodEnd", end.toString());
+            event.put("amountMinor", amount);
+            event.put("currency", issued.currency());
+            event.put("dueDate", due.toString());
+            outbox.add(ma.ensa.tiko.messaging.EventTypes.INVOICE_ISSUED, 1, organizationId.toString(), event);
+            return issued;
         });
     }
 

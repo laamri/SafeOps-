@@ -55,6 +55,8 @@ class QueueModulesTest {
     static final TenantContext PRO_ADMIN = ESSENTIEL_ADMIN.withModules(PRO);
 
     @Autowired
+    FakeEmails emails;
+    @Autowired
     WebApplicationContext context;
     @Autowired
     FilterRegistrationBean<TenantContextFilter> tenantContextFilter;
@@ -67,7 +69,7 @@ class QueueModulesTest {
     void setUp() throws Exception {
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(tenantContextFilter.getFilter()).build();
         FakeStanding.reset();
-        FakeEmails.SENT.clear();
+        emails.clear();
         try (Connection c = QueueTestDatabase.superuser(URL); Statement s = c.createStatement()) {
             s.execute("TRUNCATE ticket, weekly_hours, service_queue, establishment");
             s.execute("INSERT INTO establishment (id, organization_id, site_id, active) VALUES ('site-m', 'org-m', 'site-m', true)");
@@ -155,13 +157,13 @@ class QueueModulesTest {
         take("Cinq", null);
         // Essentiel: no e-mail at all
         mvc.perform(post("/api/queues/1/call-next").with(as(ESSENTIEL_ADMIN)));
-        assertThat(FakeEmails.SENT).isEmpty();
+        assertThat(emails.sent()).isEmpty();
         // Pro: the tickets now close to the counter (Deux, Trois, Quatre) are told, once
         mvc.perform(post("/api/queues/1/call-next").with(as(PRO_ADMIN)));
-        assertThat(FakeEmails.SENT).extracting(FakeEmails.Sent::recipient).containsExactly("trois@client.test", "quatre@client.test");
+        assertThat(emails.sent()).extracting(FakeEmails.Sent::recipient).containsExactly("trois@client.test", "quatre@client.test");
         mvc.perform(post("/api/queues/1/call-next").with(as(PRO_ADMIN)));
-        assertThat(FakeEmails.SENT).hasSize(2);
-        assertThat(FakeEmails.SENT.get(0).subject()).startsWith("Bientôt votre tour");
-        assertThat(FakeEmails.SENT.get(0).organizationId()).isEqualTo("org-m");
+        assertThat(emails.sent()).hasSize(2);
+        assertThat(emails.sent().get(0).subject()).startsWith("Bientôt votre tour");
+        assertThat(emails.sent().get(0).organizationId()).isEqualTo("org-m");
     }
 }

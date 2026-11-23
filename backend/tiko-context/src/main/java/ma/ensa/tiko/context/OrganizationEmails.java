@@ -1,9 +1,9 @@
 package ma.ensa.tiko.context;
 
 /**
- * Sends an e-mail on behalf of an organization through the platform's e-mail outbox (the one
- * EmailSender of the platform). Used for "bientôt votre tour" and appointment reminders.
- * Implemented over HTTP by {@link HttpOrganizationEmails}.
+ * Sends an e-mail on behalf of an organization ("bientôt votre tour", appointment confirmations and
+ * reminders). Asynchronous: implemented by tiko-messaging as an EmailRequested event in the
+ * service's outbox, which platform-service stores and delivers (docs/MESSAGING.md).
  */
 public interface OrganizationEmails {
 

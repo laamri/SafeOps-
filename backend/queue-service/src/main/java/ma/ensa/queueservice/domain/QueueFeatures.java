@@ -54,10 +54,12 @@ public class QueueFeatures {
     private final WeeklyHoursRepository hours;
     private final QueueService counters;
     private final OrganizationEmails emails;
+    private final ma.ensa.tiko.messaging.AuditTrail audit;
     private final Clock clock;
 
     public QueueFeatures(ServiceQueueRepository queues, TicketRepository tickets, WeeklyHoursRepository hours, QueueService counters,
-                         OrganizationEmails emails, java.util.Optional<Clock> clock) {
+                         OrganizationEmails emails, java.util.Optional<Clock> clock, ma.ensa.tiko.messaging.AuditTrail audit) {
+        this.audit = audit;
         this.queues = queues;
         this.tickets = tickets;
         this.hours = hours;
@@ -72,7 +74,7 @@ public class QueueFeatures {
     private jakarta.persistence.EntityManager entityManager;
 
     public CounterView transfer(UUID ticketId, Long toQueueId) {
-        TenantContextHolder.require().requireRole(AGENT, MANAGER, ORG_ADMIN);
+        TenantContext caller = TenantContextHolder.require().requireRole(AGENT, MANAGER, ORG_ADMIN);
         Ticket ticket = tickets.findById(ticketId).orElseThrow(QueueFeatures::notFound);
         ServiceQueue from = ticket.getQueue();
         if (from.getId().equals(toQueueId)) {
@@ -84,8 +86,10 @@ public class QueueFeatures {
         if (!target.isOpen()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "QUEUE_CLOSED");
         }
+        String before = ticket.getCode();
         ticket.transferTo(target, target.nextNumber());
         tickets.flush();
+        audit.record(caller, "TICKET_TRANSFERRED", before + " " + from.getName() + " -> " + ticket.getCode() + " " + target.getName());
         notifySoon(from);
         notifySoon(target);
         return counters.counter(from.getId());
@@ -123,10 +127,11 @@ public class QueueFeatures {
 
     // ---------------------------------------------------------------- exports
 
-    /** Regular export (EXPORT): the site's tickets over a period, as CSV. */
-    @Transactional(readOnly = true)
+    /** Regular export (EXPORT): the site's tickets over a period, as CSV. Recorded in the audit log. */
+    @Transactional
     public String exportCsv(String siteId, LocalDate from, LocalDate to) {
-        TenantContextHolder.require().requireRole(MANAGER, ORG_ADMIN);
+        TenantContext caller = TenantContextHolder.require().requireRole(MANAGER, ORG_ADMIN);
+        audit.record(caller, "DATA_EXPORTED", "tickets CSV " + from + " - " + to);
         Instant start = from.atStartOfDay(ZONE).toInstant();
         Instant end = to.plusDays(1).atStartOfDay(ZONE).toInstant();
         StringBuilder csv = new StringBuilder("code;queue;status;customer;taken_at;called_at;closed_at\n");
@@ -138,9 +143,10 @@ public class QueueFeatures {
     }
 
     /** The FULL export (every plan, ORG_ADMIN): every queue, ticket and opening hour of the organization. */
-    @Transactional(readOnly = true)
+    @Transactional
     public Map<String, Object> exportFull() {
-        TenantContextHolder.require().requireRole(ORG_ADMIN);
+        TenantContext caller = TenantContextHolder.require().requireRole(ORG_ADMIN);
+        audit.record(caller, "DATA_EXPORTED", "full export: queues and tickets");
         Map<String, Object> all = new LinkedHashMap<>();
         all.put("queues", queues.findAll().stream().map(q -> Map.<String, Object>of("id", q.getId(), "siteId", q.getSiteId(), "name", q.getName(),
                 "prefix", q.getPrefix(), "counter", q.getCounter(), "open", q.isOpen())).toList());

@@ -48,6 +48,7 @@ public abstract class PlatformIntegrationTest {
     void mockMvc() {
         mvc = MockMvcBuilders.webAppContextSetup(context).addFilters(tenantContextFilter.getFilter()).build();
         PlatformTestConfiguration.EMAIL_FAILS.set(false);
+        PlatformTestConfiguration.TRANSPORT_FAILS.set(false);
         PlatformTestConfiguration.CLOCK.set(PlatformTestConfiguration.NOW);
     }
 }

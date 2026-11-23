@@ -36,6 +36,20 @@ public class PlatformTestConfiguration {
         return CLOCK;
     }
 
+    /** The e-mail transport (SMTP in production) can be told to fail: delivery retries, then FAILED. */
+    public static final AtomicBoolean TRANSPORT_FAILS = new AtomicBoolean(false);
+
+    @Bean
+    @Primary
+    ma.ensa.platformservice.email.EmailDelivery.MailTransport switchableTransport(ma.ensa.platformservice.email.SimulatedMailTransport simulated) {
+        return (recipient, subject, body) -> {
+            if (TRANSPORT_FAILS.get()) {
+                throw new IllegalStateException("simulated SMTP failure");
+            }
+            simulated.deliver(recipient, subject, body);
+        };
+    }
+
     @Bean
     @Primary
     EmailSender switchableEmailSender(OutboxEmailSender outbox) {

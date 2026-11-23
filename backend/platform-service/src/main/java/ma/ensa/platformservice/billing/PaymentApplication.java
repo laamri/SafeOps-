@@ -24,9 +24,11 @@ public class PaymentApplication {
     private final Clock clock;
     private final StatusMachine machine;
     private final PlanChanges planChanges;
+    private final ma.ensa.tiko.messaging.Outbox outbox;
 
     public PaymentApplication(JdbcClient jdbc, Platform platform, BillingCalendar calendar, Invoices invoices, Clock clock,
-                              StatusMachine machine, PlanChanges planChanges) {
+                              StatusMachine machine, PlanChanges planChanges, ma.ensa.tiko.messaging.Outbox outbox) {
+        this.outbox = outbox;
         this.jdbc = jdbc;
         this.platform = platform;
         this.calendar = calendar;
@@ -60,6 +62,19 @@ public class PaymentApplication {
         }
         jdbc.sql("UPDATE organization SET due_date = ? WHERE id = ?").params(due, organizationId).update();
         platform.audit(organizationId, actor, "PAYMENT_RECEIVED", String.join(", ", paid.stream().map(Paid::number).toList()));
+        // for an accounting connector (Odoo, docs/ODOO_HOOK.md): the payment and the invoices it paid
+        record Recorded(String provider, Integer amount, String currency) {
+        }
+        Recorded payment = jdbc.sql("SELECT provider, amount_minor, currency FROM payment WHERE id = ?").param(paymentId)
+                .query((rs, i) -> new Recorded(rs.getString(1), (Integer) rs.getObject(2), rs.getString(3))).single();
+        java.util.Map<String, Object> event = new java.util.LinkedHashMap<>();
+        event.put("paymentId", paymentId.toString());
+        event.put("provider", payment.provider());
+        event.put("amountMinor", payment.amount());
+        event.put("currency", payment.currency());
+        event.put("invoices", paid.stream().map(Paid::number).toList());
+        event.put("recordedAt", now.toString());
+        outbox.add(ma.ensa.tiko.messaging.EventTypes.PAYMENT_RECORDED, 1, organizationId.toString(), event);
 
         statusAfterPayment(organizationId, actor);
     }
