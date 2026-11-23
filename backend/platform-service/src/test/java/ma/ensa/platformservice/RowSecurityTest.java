@@ -43,7 +43,7 @@ class RowSecurityTest extends PlatformIntegrationTest {
         }
         assertThat(unguarded).as("tables holding organization data without forced row-level security").isEmpty();
         assertThat(guarded).containsExactlyInAnyOrder("organization", "site", "membership", "membership_site",
-                "email_verification", "signup_session", "email_outbox", "audit_log", "support_grant",
+                "email_verification", "signup_session", "email_outbox", "audit_log", "support_grant", "event_outbox",
                 "subscription", "invoice", "payment", "payment_invoice", "webhook_event", "status_history", "notification_log");
     }
 

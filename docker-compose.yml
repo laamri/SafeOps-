@@ -103,11 +103,38 @@ services:
       retries: 20
       start_period: 10s
 
+  # Message broker for the asynchronous flows (docs/MESSAGING.md). Internal only: no port is
+  # published, the management UI included (inspect with docker compose exec rabbitmq rabbitmqctl ...).
+  rabbitmq:
+    image: rabbitmq:4.1-management-alpine
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 10s
+      retries: 18
+      start_period: 30s
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    restart: unless-stopped
+    networks:
+      - backend
+
   platform-service:
     build:
       context: ./backend
       dockerfile: platform-service/Dockerfile
     environment:
+      # asynchronous flows through RabbitMQ (credentials from .env)
+      TIKO_MESSAGING_BROKER: rabbit
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/${PLATFORM_DB_NAME}"
       SPRING_DATASOURCE_USERNAME: ${PLATFORM_DB_USER}
       SPRING_DATASOURCE_PASSWORD: ${PLATFORM_DB_PASSWORD}
@@ -140,6 +167,8 @@ services:
     networks:
       - backend
     depends_on:
+      rabbitmq:
+        condition: service_healthy
       postgres:
         condition: service_healthy
       keycloak-init:
@@ -150,6 +179,11 @@ services:
       context: ./backend
       dockerfile: queue-service/Dockerfile
     environment:
+      # asynchronous flows through RabbitMQ (credentials from .env)
+      TIKO_MESSAGING_BROKER: rabbit
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/${QUEUE_DB_NAME}"
       SPRING_DATASOURCE_USERNAME: ${QUEUE_DB_USER}
       SPRING_DATASOURCE_PASSWORD: ${QUEUE_DB_PASSWORD}
@@ -168,6 +202,8 @@ services:
     networks:
       - backend
     depends_on:
+      rabbitmq:
+        condition: service_healthy
       postgres:
         condition: service_healthy
 
@@ -176,6 +212,11 @@ services:
       context: ./backend
       dockerfile: appointment-service/Dockerfile
     environment:
+      # asynchronous flows through RabbitMQ (credentials from .env)
+      TIKO_MESSAGING_BROKER: rabbit
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_USER: ${RABBITMQ_USER}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
       SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/${APPOINTMENTS_DB_NAME}"
       SPRING_DATASOURCE_USERNAME: ${APPOINTMENTS_DB_USER}
       SPRING_DATASOURCE_PASSWORD: ${APPOINTMENTS_DB_PASSWORD}
@@ -198,6 +239,8 @@ services:
     networks:
       - backend
     depends_on:
+      rabbitmq:
+        condition: service_healthy
       postgres:
         condition: service_healthy
 
@@ -270,6 +313,7 @@ services:
         condition: service_healthy
 
 volumes:
+  rabbitmq-data:
   keycloak-data:
   keycloak-quarkus-cache:
   postgres-data:

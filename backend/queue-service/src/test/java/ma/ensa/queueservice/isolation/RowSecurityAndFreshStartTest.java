@@ -63,7 +63,7 @@ class RowSecurityAndFreshStartTest {
             }
         }
         assertThat(unguarded).as("tables with organization_id but no forced row-level security").isEmpty();
-        assertThat(guarded).containsExactlyInAnyOrder("establishment", "service_queue", "ticket", "weekly_hours");
+        assertThat(guarded).containsExactlyInAnyOrder("establishment", "service_queue", "ticket", "weekly_hours", "event_outbox");
     }
 
     @Test

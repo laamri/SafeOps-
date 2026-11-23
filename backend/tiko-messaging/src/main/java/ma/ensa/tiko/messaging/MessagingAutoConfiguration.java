@@ -37,6 +37,7 @@ import java.util.function.Supplier;
  * by {@link ProcessedEvents}.
  */
 @AutoConfiguration(afterName = {"org.springframework.boot.jdbc.autoconfigure.JdbcClientAutoConfiguration",
+        "org.springframework.boot.amqp.autoconfigure.RabbitAutoConfiguration",
         "org.springframework.boot.jdbc.autoconfigure.DataSourceTransactionManagerAutoConfiguration",
         "org.springframework.boot.transaction.autoconfigure.TransactionAutoConfiguration"})
 public class MessagingAutoConfiguration {
@@ -61,6 +62,18 @@ public class MessagingAutoConfiguration {
     @ConditionalOnProperty(name = "tiko.messaging.broker", havingValue = "memory", matchIfMissing = true)
     InMemoryMessageBus inMemoryMessageBus() {
         return new InMemoryMessageBus();
+    }
+
+    /** RabbitMQ, when tiko.messaging.broker=rabbit (spring.rabbitmq.* from the environment). */
+    @org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
+    @org.springframework.boot.autoconfigure.condition.ConditionalOnClass(name = "org.springframework.amqp.rabbit.core.RabbitTemplate")
+    @ConditionalOnProperty(name = "tiko.messaging.broker", havingValue = "rabbit")
+    static class Rabbit {
+        @Bean
+        @ConditionalOnMissingBean(MessageBus.class)
+        RabbitMessageBus rabbitMessageBus(org.springframework.amqp.rabbit.connection.ConnectionFactory connections, EventCodec codec) {
+            return new RabbitMessageBus(connections, codec);
+        }
     }
 
     @Bean

@@ -13,6 +13,7 @@
 #      endpoint (audit, exports, statistics, transfer, support access) refuses a caller without a token
 #   6. customers without an account: unknown codes and links find nothing, a ticket id is not a
 #      token, the internal code lookup is for signed services only, reads are rate limited
+#   7. the message broker is healthy and not published on the host; every service has its outbox
 #
 # On Windows (Git Bash), run with MSYS_NO_PATHCONV=1 so container paths are not rewritten.
 #
@@ -156,6 +157,18 @@ check "tickets store only the hash of their tracking token" "varchar" "$(super "
 # sent 16 at a time: the window is one minute, and a slow machine must not spread them over two
 limited="$(seq 1 160 | xargs -P 16 -I{} curl -s -o /dev/null -w '%{http_code}\n' "$GATEWAY/api/public/queues/no-such-code" | grep -c '^429$')"
 check "reads from one client are rate limited (120 a minute)" yes "$([ "$limited" -ge 1 ] && echo yes || echo no)"
+
+# ---------------------------------------------------------------- 7. the message broker (phase 3)
+echo "7. message broker and outboxes"
+check "RabbitMQ is healthy" healthy "$(docker inspect -f '{{.State.Health.Status}}' "$($DC ps -q rabbitmq)" 2>/dev/null)"
+for port in 5672 15672; do
+  published="$($DC port rabbitmq "$port" 2>/dev/null | grep -v '^:0$' || true)"
+  check "RabbitMQ port $port is not published on the host" "none" "${published:-none}"
+done
+for db in "$(value PLATFORM_DB_NAME platform)" "$(value QUEUE_DB_NAME queue)" "$(value APPOINTMENTS_DB_NAME appointments)"; do
+  check "$db has an event outbox and an idempotency table" 2 "$(super "$db" "SELECT count(*) FROM pg_tables WHERE tablename IN ('event_outbox', 'processed_event')")"
+  check "$db: its event outbox is guarded by forced row-level security" t "$(super "$db" "SELECT relrowsecurity AND relforcerowsecurity FROM pg_class WHERE relname = 'event_outbox'")"
+done
 
 echo
 echo "$passed passed, $failed failed"
