@@ -41,7 +41,8 @@ public class PlatformTestConfiguration {
 
     @Bean
     @Primary
-    ma.ensa.platformservice.email.EmailDelivery.MailTransport switchableTransport(ma.ensa.platformservice.email.SimulatedMailTransport simulated) {
+    ma.ensa.platformservice.email.EmailDelivery.MailTransport switchableTransport() {
+        ma.ensa.platformservice.email.SimulatedMailTransport simulated = new ma.ensa.platformservice.email.SimulatedMailTransport();
         return (recipient, subject, body) -> {
             if (TRANSPORT_FAILS.get()) {
                 throw new IllegalStateException("simulated SMTP failure");

@@ -19,7 +19,8 @@ public class OutboxOrganizationEmails implements OrganizationEmails {
     }
 
     @Override
-    public void send(String organizationId, String recipient, String subject, String body) {
-        outbox.add(EventTypes.EMAIL_REQUESTED, 1, organizationId, Map.of("recipient", recipient, "subject", subject, "body", body));
+    public void send(String organizationId, String recipient, String template, Map<String, String> params) {
+        // version 2: a template of the platform's dictionary and its values (version 1 carried a written subject and body)
+        outbox.add(EventTypes.EMAIL_REQUESTED, 2, organizationId, Map.of("recipient", recipient, "template", template, "params", Map.copyOf(params)));
     }
 }

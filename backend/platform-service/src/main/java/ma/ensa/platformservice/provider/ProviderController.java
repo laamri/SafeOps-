@@ -49,6 +49,18 @@ public class ProviderController {
     }
 
     @Module(Module.NONE)
+    @GetMapping("/emails/failed")
+    public List<ProviderService.FailedEmail> failedEmails() {
+        return provider.failedEmails();
+    }
+
+    @Module(Module.NONE)
+    @PostMapping("/emails/{id}/resend")
+    public List<ProviderService.FailedEmail> resendEmail(@PathVariable UUID id) {
+        return provider.resendEmail(id);
+    }
+
+    @Module(Module.NONE)
     @PostMapping("/organizations/{id}/suspend")
     public OrganizationSummary suspend(@PathVariable UUID id) {
         return provider.suspend(id);

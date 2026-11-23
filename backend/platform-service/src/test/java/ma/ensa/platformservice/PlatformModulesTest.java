@@ -53,7 +53,9 @@ class PlatformModulesTest extends PlatformIntegrationTest {
     @Test
     void customerEmailsOfTheServicesArriveAsEventsAndAreDelivered() throws Exception {
         BillingFixture org = BillingFixture.create("PRO", "ACTIVE", null, "2026-12-01");
-        MessagingSupport.customerEmail(bus, relay, org.id, "client@ex.test", "Bientôt votre tour - A-003", "Bonjour");
+        MessagingSupport.customerEmail(bus, relay, org.id, "client@ex.test", "queue.soon_next",
+                java.util.Map.of("code", "A-003", "queue", "Accueil", "counter", "Poste 1"));
+        assertThat(org.value("SELECT subject FROM email_outbox WHERE organization_id = :org")).isEqualTo("Bientôt votre tour - A-003");
         assertThat(org.count("SELECT count(*) FROM email_outbox WHERE organization_id = :org AND recipient = 'client@ex.test' AND status = 'SENT'")).isEqualTo(1);
         // the old HTTP path is gone
         TenantContext service = TenantContext.service("queue-service");

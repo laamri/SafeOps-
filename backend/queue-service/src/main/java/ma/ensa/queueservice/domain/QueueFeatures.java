@@ -114,10 +114,8 @@ public class QueueFeatures {
                 continue;
             }
             try {
-                emails.send(t.getOrganizationId(), t.getCustomerEmail(), "Bientôt votre tour - " + t.getCode(),
-                        "Bonjour,\n\nVotre ticket " + t.getCode() + " (" + queue.getName() + ") sera appelé bientôt : "
-                                + (i == 0 ? "vous êtes le prochain." : i + " personne(s) avant vous.")
-                                + "\nMerci de vous rapprocher du guichet " + queue.getCounter() + ".");
+                emails.send(t.getOrganizationId(), t.getCustomerEmail(), i == 0 ? "queue.soon_next" : "queue.soon_ahead",
+                        Map.of("code", t.getCode(), "queue", queue.getName(), "counter", queue.getCounter(), "ahead", String.valueOf(i)));
                 t.markSoonNotified();
             } catch (RuntimeException e) {
                 log.warn("'bientôt votre tour' not sent for ticket {}: {}", t.getId(), e.getMessage());

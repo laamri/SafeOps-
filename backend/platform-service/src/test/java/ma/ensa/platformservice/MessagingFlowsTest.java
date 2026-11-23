@@ -72,12 +72,17 @@ class MessagingFlowsTest extends PlatformIntegrationTest {
     @Test
     void aCustomerEmailRequestedTwiceIsStoredAndDeliveredOnce() throws Exception {
         BillingFixture org = BillingFixture.create("PRO", "ACTIVE", null, "2026-12-01");
-        EventEnvelope request = MessagingSupport.customerEmail(bus, relay, org.id, "client@ex.test", "Rappel de votre rendez-vous", "Bonjour");
+        EventEnvelope request = MessagingSupport.customerEmail(bus, relay, org.id, "client@ex.test", "appointment.reminder",
+                Map.of("name", "Salma", "when", "lundi 30 novembre 2026 à 09:30", "reason", "Analyse"));
         bus.redeliver(request);
         bus.pump(relay);
         assertThat(org.count("SELECT count(*) FROM email_outbox WHERE organization_id = :org")).isEqualTo(1);
         assertThat(bus.published(EventTypes.EMAIL_QUEUED)).hasSize(1);
         assertThat(org.value("SELECT status FROM email_outbox WHERE organization_id = :org")).isEqualTo("SENT");
+        // written in French from the dictionary
+        assertThat(org.value("SELECT subject FROM email_outbox WHERE organization_id = :org")).isEqualTo("Rappel de votre rendez-vous");
+        assertThat(org.value("SELECT body FROM email_outbox WHERE organization_id = :org")).asString()
+                .startsWith("Bonjour Salma,").contains("lundi 30 novembre 2026 à 09:30 (Analyse)");
         // the e-mail queued event carries no address and no content: its id only
         assertThat(bus.published(EventTypes.EMAIL_QUEUED).get(0).payload()).containsOnlyKeys("emailId");
     }
@@ -86,6 +91,9 @@ class MessagingFlowsTest extends PlatformIntegrationTest {
     void aMalformedOrForeignEmailRequestIsDroppedNotRetried() throws Exception {
         BillingFixture org = BillingFixture.create("PRO", "ACTIVE", null, "2026-12-01");
         bus.publish(event(EventTypes.EMAIL_REQUESTED, org, Map.of("recipient", "not-an-address", "subject", "s", "body", "b")));
+        // a service may only ask for a customer template (not, say, the platform's verification e-mail)
+        bus.publish(new EventEnvelope(java.util.UUID.randomUUID(), EventTypes.EMAIL_REQUESTED, 2, org.id.toString(), java.time.Instant.now(),
+                Map.of("recipient", "a@b.test", "template", "signup.verify", "params", Map.of("link", "https://evil.test"))));
         bus.publish(EventEnvelope.of(EventTypes.EMAIL_REQUESTED, 1, java.util.UUID.randomUUID().toString(),
                 Map.of("recipient", "a@b.test", "subject", "s", "body", "b"), Clock.systemUTC()));
         bus.pump(relay);
@@ -125,7 +133,8 @@ class MessagingFlowsTest extends PlatformIntegrationTest {
         BillingFixture org = BillingFixture.create("PRO", "ACTIVE", null, "2026-12-01");
         PlatformTestConfiguration.TRANSPORT_FAILS.set(true);
         try {
-            MessagingSupport.customerEmail(bus, relay, org.id, "client@ex.test", "Bientôt votre tour", "Bonjour");
+            MessagingSupport.customerEmail(bus, relay, org.id, "client@ex.test", "queue.soon_ahead",
+                    Map.of("code", "A-007", "queue", "Accueil", "counter", "Poste 1", "ahead", "2"));
         } finally {
             PlatformTestConfiguration.TRANSPORT_FAILS.set(false);
         }

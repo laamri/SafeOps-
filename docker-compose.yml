@@ -150,6 +150,15 @@ services:
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
       # plan prices are not decided: provisional TEST prices (centimes), only to try Stripe test mode
       PLATFORM_PROVISIONAL_PRICES: ${PLATFORM_PROVISIONAL_PRICES:-}
+      # e-mails: fake by default (nothing leaves the platform); smtp with a server from .env (never committed)
+      PLATFORM_EMAIL_MODE: ${PLATFORM_EMAIL_MODE:-fake}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_USERNAME: ${SMTP_USERNAME:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
+      SMTP_AUTH: ${SMTP_AUTH:-true}
+      SMTP_FROM: ${SMTP_FROM:-}
     volumes:
       - platform-secrets:/bootstrap:ro
     # internal only: no published port, reachable through the gateway

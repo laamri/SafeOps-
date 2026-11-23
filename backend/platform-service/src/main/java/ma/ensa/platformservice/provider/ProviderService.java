@@ -46,8 +46,11 @@ public class ProviderService {
     private final Invoices invoices;
     private final BillingCalendar calendar;
     private final java.time.Clock clock;
+    private final ma.ensa.tiko.messaging.Outbox outbox;
 
-    public ProviderService(JdbcClient jdbc, Platform platform, StatusMachine machine, Invoices invoices, BillingCalendar calendar, java.time.Clock clock) {
+    public ProviderService(JdbcClient jdbc, Platform platform, StatusMachine machine, Invoices invoices, BillingCalendar calendar, java.time.Clock clock,
+                           ma.ensa.tiko.messaging.Outbox outbox) {
+        this.outbox = outbox;
         this.clock = clock;
         this.jdbc = jdbc;
         this.platform = platform;
@@ -75,6 +78,36 @@ public class ProviderService {
                         rs.getObject("created_at", OffsetDateTime.class), new Usage(rs.getLong("sites"), rs.getLong("staff")),
                         rs.getObject("support_until", OffsetDateTime.class)))
                 .list());
+    }
+
+    /** An e-mail that failed after the last attempt: the template only, never the recipient or the content. */
+    public record FailedEmail(UUID id, UUID organizationId, String organizationName, String template, int attempts, String lastError,
+                              OffsetDateTime createdAt) {
+    }
+
+    @Transactional(readOnly = true)
+    public List<FailedEmail> failedEmails() {
+        TenantContextHolder.require().requirePlatformRole(TenantContext.SUPER_ADMIN, TenantContext.SUPPORT);
+        return platform.run(() -> jdbc.sql("""
+                        SELECT e.id, e.organization_id, o.name, e.template, e.attempts, e.last_error, e.created_at
+                        FROM email_outbox e JOIN organization o ON o.id = e.organization_id
+                        WHERE e.status = 'FAILED' ORDER BY e.created_at DESC LIMIT 200""")
+                .query((rs, i) -> new FailedEmail((UUID) rs.getObject(1), (UUID) rs.getObject(2), rs.getString(3), rs.getString(4),
+                        rs.getInt(5), rs.getString(6), rs.getObject(7, OffsetDateTime.class)))
+                .list());
+    }
+
+    /** SUPER_ADMIN: the e-mail is queued again (a new EmailQueued event), e.g. once the SMTP server is fixed. */
+    public List<FailedEmail> resendEmail(UUID emailId) {
+        TenantContext caller = superAdmin();
+        platform.run(() -> {
+            UUID org = jdbc.sql("SELECT organization_id FROM email_outbox WHERE id = ? AND status = 'FAILED'").param(emailId)
+                    .query(UUID.class).optional().orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND"));
+            jdbc.sql("UPDATE email_outbox SET status = 'QUEUED', attempts = 0, last_error = NULL WHERE id = ?").param(emailId).update();
+            outbox.add(ma.ensa.tiko.messaging.EventTypes.EMAIL_QUEUED, 1, org.toString(), java.util.Map.of("emailId", emailId.toString()));
+            platform.audit(org, actor(caller), "EMAIL_RESENT", emailId.toString());
+        });
+        return failedEmails();
     }
 
     /** A provider event ignored as stale (out of order): maybe a real payment, a human must check it. */

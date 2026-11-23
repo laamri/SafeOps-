@@ -91,7 +91,8 @@ class AppointmentModulesTest {
     void remindersAreSentOnceOnProAndNeverOnEssentiel() throws Exception {
         assertThat(reminders.run(NOW)).isEqualTo(1);
         assertThat(emails.sent()).extracting(FakeEmails.Sent::recipient).containsExactly("salma@org-pro.test");
-        assertThat(emails.sent().get(0).subject()).isEqualTo("Rappel de votre rendez-vous");
+        assertThat(emails.sent().get(0).template()).isEqualTo("appointment.reminder");
+        assertThat(emails.sent().get(0).param("name")).isEqualTo("Salma");
         // once only
         assertThat(reminders.run(NOW.plusSeconds(3600))).isZero();
         // a suspended organization reminds nobody

@@ -67,9 +67,9 @@ public class ReminderJob {
                     continue;
                 }
                 try {
-                    emails.send(a.getOrganizationId(), a.getCustomerEmail(), "Rappel de votre rendez-vous",
-                            "Bonjour" + (a.getCustomerName() == null ? "" : " " + a.getCustomerName()) + ",\n\nNous vous rappelons votre rendez-vous "
-                                    + WHEN.format(a.getStartsAt()) + " (" + a.getReason() + ").");
+                    emails.send(a.getOrganizationId(), a.getCustomerEmail(), "appointment.reminder", java.util.Map.of(
+                            "name", a.getCustomerName() == null ? "" : a.getCustomerName(), "when", WHEN.format(a.getStartsAt()),
+                            "reason", a.getReason()));
                     a.markReminded(now);
                     count++;
                 } catch (RuntimeException e) {

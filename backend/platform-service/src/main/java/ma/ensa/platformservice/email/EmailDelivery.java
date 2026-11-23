@@ -73,12 +73,4 @@ public class EmailDelivery {
                 .params(OffsetDateTime.now(clock), delivery.attempt(), id).update());
         log.info("e-mail {} delivered (attempt {})", id, delivery.attempt());
     }
-
-    @org.springframework.context.annotation.Configuration(proxyBeanMethods = false)
-    static class Wiring {
-        @Bean
-        MessageBus.Subscription emailDeliverySubscription(EmailDelivery delivery) {
-            return new MessageBus.Subscription(QUEUE, Set.of(EventTypes.EMAIL_QUEUED), QUEUE, delivery::handle, null);
-        }
-    }
 }

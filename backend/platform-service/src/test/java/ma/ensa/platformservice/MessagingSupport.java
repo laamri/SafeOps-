@@ -15,10 +15,11 @@ public final class MessagingSupport {
     private MessagingSupport() {
     }
 
-    /** queue- or appointment-service asks for a customer e-mail; everything is delivered. */
-    public static EventEnvelope customerEmail(InMemoryMessageBus bus, OutboxRelay relay, UUID organization, String recipient, String subject, String body) {
-        EventEnvelope event = EventEnvelope.of(EventTypes.EMAIL_REQUESTED, 1, organization.toString(),
-                Map.of("recipient", recipient, "subject", subject, "body", body), Clock.systemUTC());
+    /** queue- or appointment-service asks for a customer e-mail (version 2: a template); everything is delivered. */
+    public static EventEnvelope customerEmail(InMemoryMessageBus bus, OutboxRelay relay, UUID organization, String recipient, String template,
+                                              Map<String, String> params) {
+        EventEnvelope event = EventEnvelope.of(EventTypes.EMAIL_REQUESTED, 2, organization.toString(),
+                Map.of("recipient", recipient, "template", template, "params", params), Clock.systemUTC());
         bus.publish(event);
         bus.pump(relay);
         return event;

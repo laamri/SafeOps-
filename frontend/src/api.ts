@@ -112,7 +112,7 @@ export const AUDIT_CODES = [
   'PAYMENT_TO_REVIEW', 'PAYMENT_REVIEWED', 'GRACE_EXTENDED', 'SUPER_ADMIN_CREATED',
   'SUPPORT_ACCESS_GRANTED', 'SUPPORT_ACCESS_REVOKED', 'SUPPORT_ACCESS_USED',
   // sent by queue- and appointment-service through the broker (AuditRecorded, OrganizationPurged)
-  'QUEUE_CREATED', 'QUEUE_UPDATED', 'QUEUE_DELETED', 'TICKET_TRANSFERRED', 'DATA_EXPORTED', 'SERVICE_DATA_PURGED',
+  'QUEUE_CREATED', 'QUEUE_UPDATED', 'QUEUE_DELETED', 'TICKET_TRANSFERRED', 'DATA_EXPORTED', 'SERVICE_DATA_PURGED', 'EMAIL_RESENT',
 ] as const;
 export type AuditCode = (typeof AUDIT_CODES)[number];
 export type AuditEntry = { id: string; at: string; actor: string; code: AuditCode; detail: string };
@@ -218,6 +218,8 @@ export type OnboardingInput = { siteName: string; city: string; address: string;
 /** supportAccessUntil: the end of the organization's active support grant, null without one. */
 export type PlatformOrg = Organization & { sites: number; staff: number; supportAccessUntil: string | null };
 export type PlatformAuditEntry = AuditEntry & { orgId: string; orgName: string };
+/** An e-mail that failed after the last attempt: its template only, never the recipient or the content. */
+export type FailedEmail = { id: string; organizationId: string; organizationName: string; template: string; attempts: number; lastError: string | null; createdAt: string };
 /** A provider event ignored as stale: maybe a real payment, a human checks it. */
 export type PaymentToReview = { eventId: string; organizationId: string; organizationName: string; eventCreatedAt: string; receivedAt: string; paymentId: string | null; amountMinor: number | null; paymentStatus: string | null };
 
@@ -328,5 +330,7 @@ export const api = {
   platformLift: server.platformLift,
   paymentsToReview: server.paymentsToReview,
   resolvePaymentReview: server.resolvePaymentReview,
+  failedEmails: server.failedEmails,
+  resendEmail: server.resendEmail,
 
 };

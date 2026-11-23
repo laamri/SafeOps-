@@ -163,7 +163,10 @@ class QueueModulesTest {
         assertThat(emails.sent()).extracting(FakeEmails.Sent::recipient).containsExactly("trois@client.test", "quatre@client.test");
         mvc.perform(post("/api/queues/1/call-next").with(as(PRO_ADMIN)));
         assertThat(emails.sent()).hasSize(2);
-        assertThat(emails.sent().get(0).subject()).startsWith("Bientôt votre tour");
+        // the next customer is told "vous êtes le prochain", the one after how many are before them
+        assertThat(emails.sent()).extracting(FakeEmails.Sent::template).containsExactly("queue.soon_next", "queue.soon_ahead");
+        assertThat(emails.sent().get(1).param("ahead")).isEqualTo("1");
+        assertThat(emails.sent().get(0).param("queue")).isEqualTo("Accueil");
         assertThat(emails.sent().get(0).organizationId()).isEqualTo("org-m");
     }
 }

@@ -7,5 +7,9 @@ package ma.ensa.tiko.context;
  */
 public interface OrganizationEmails {
 
-    void send(String organizationId, String recipient, String subject, String body);
+    /**
+     * @param template a customer template of the platform's French dictionary (e.g. "appointment.reminder")
+     * @param params   its values (texts only)
+     */
+    void send(String organizationId, String recipient, String template, java.util.Map<String, String> params);
 }

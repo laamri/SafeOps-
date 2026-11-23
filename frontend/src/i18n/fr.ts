@@ -179,6 +179,7 @@ export const fr = {
   'audit.TICKET_TRANSFERRED': 'Ticket transféré vers une autre file',
   'audit.DATA_EXPORTED': 'Données exportées',
   'audit.SERVICE_DATA_PURGED': 'Données d’un service effacées',
+  'audit.EMAIL_RESENT': 'E-mail renvoyé par la plateforme',
 
   // ---------------------------------------------------------------- prototype
 
@@ -663,6 +664,12 @@ export const fr = {
   'platform.review.payment': 'PAIEMENT',
   'platform.review.resolve': 'Marquer vérifié',
   'platform.review.empty': 'Aucun paiement à vérifier.',
+  'platform.emails.title': 'E-mails en échec',
+  'platform.emails.template': 'MODÈLE',
+  'platform.emails.attempts': 'ESSAIS',
+  'platform.emails.error': 'DERNIÈRE ERREUR',
+  'platform.emails.resend': 'Renvoyer',
+  'platform.emails.empty': 'Aucun e-mail en échec.',
   'platform.audit.allOrgs': 'Toutes les organisations',
   'platform.audit.count': '{n} entrée(s)',
   'platform.audit.empty': 'Aucune entrée.',

@@ -124,6 +124,7 @@ function Organizations({ readOnly }: { readOnly: boolean }) {
       </div>
       <p className="muted small-print"><ShieldCheck size={13} /> {t('platform.rules')} {t('platform.staffNote')}</p>
       <PaymentsToReview readOnly={readOnly} />
+      <FailedEmails readOnly={readOnly} />
       {action && (
         <ConfirmDialog
           title={t(`platform.${action.kind}.title` as TKey, { name: action.org.name })}
@@ -133,6 +134,36 @@ function Organizations({ readOnly }: { readOnly: boolean }) {
           onConfirm={run}
         />
       )}
+    </>
+  );
+}
+
+/** E-mails that failed after the last retry: the template and the error, never the recipient or the content. */
+function FailedEmails({ readOnly }: { readOnly: boolean }) {
+  const t = useT();
+  const items = useApi(() => api.failedEmails(), []);
+  const [error, setError] = useState<unknown>(null);
+  const list = items.data ?? [];
+  return (
+    <>
+      <h2 className="sub-heading">{t('platform.emails.title')} <Pill tone={list.length ? 'red' : 'green'}>{list.length}</Pill></h2>
+      <ErrorNote error={error ?? items.error} />
+      <div className="table-card soft-card" data-testid="failed-emails">
+        <table>
+          <thead><tr><th>{t('platform.org')}</th><th>{t('platform.emails.template')}</th><th>{t('platform.emails.attempts')}</th><th>{t('platform.emails.error')}</th>{!readOnly && <th />}</tr></thead>
+          <tbody>
+            {list.length ? list.map(e => (
+              <tr key={e.id}>
+                <td>{e.organizationName}<small className="cell-sub">{formatDate(e.createdAt, 'short')} {formatTime(e.createdAt)}</small></td>
+                <td>{e.template}</td>
+                <td>{e.attempts}</td>
+                <td>{e.lastError ?? '—'}</td>
+                {!readOnly && <td><button className="text-link" onClick={() => { setError(null); api.resendEmail(e.id).catch(setError); }}>{t('platform.emails.resend')}</button></td>}
+              </tr>
+            )) : <tr><td colSpan={readOnly ? 4 : 5} className="muted">{t('platform.emails.empty')}</td></tr>}
+          </tbody>
+        </table>
+      </div>
     </>
   );
 }

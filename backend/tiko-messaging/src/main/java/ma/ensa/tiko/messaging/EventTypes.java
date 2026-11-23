@@ -8,7 +8,7 @@ public final class EventTypes {
 
     /** platform-service: an e-mail was written to email_outbox and is to be delivered. {emailId} */
     public static final String EMAIL_QUEUED = "EmailQueued";
-    /** queue / appointment service: an e-mail to a customer. {template, recipient, params} - the only personal data in transit. */
+    /** queue / appointment service, version 2: an e-mail to a customer. {recipient, template, params} - the only personal data in transit. */
     public static final String EMAIL_REQUESTED = "EmailRequested";
     /** platform-service: purge a cancelled organization's data. {} (the organization is the envelope's) */
     public static final String ORGANIZATION_PURGE_REQUESTED = "OrganizationPurgeRequested";

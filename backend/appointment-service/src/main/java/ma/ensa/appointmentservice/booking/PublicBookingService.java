@@ -161,7 +161,7 @@ public class PublicBookingService {
             a.setCustomerEmail(email);
             a.bookedPublicly(PublicTokens.hash(token), code);
             Appointment saved = appointments.saveAndFlush(a);
-            send(queue, card, saved, token, "Votre rendez-vous est confirmé", "Votre rendez-vous est confirmé");
+            send(queue, card, saved, token, "appointment.confirmed");
             return saved;
         });
         return view(booked, token, queue, card, true);
@@ -232,7 +232,7 @@ public class PublicBookingService {
             requireFreeSlot(queue, newStart, a.getId());
             a.moveTo(newStart);
             Appointment saved = appointments.saveAndFlush(a);
-            send(queue, card, saved, null, "Votre rendez-vous a été déplacé", "Votre rendez-vous a été déplacé");
+            send(queue, card, saved, null, "appointment.moved");
             return saved;
         });
         return view(moved, null, queue, card, true);
@@ -373,18 +373,22 @@ public class PublicBookingService {
         return tenants.as(CUSTOMER, hash, () -> appointments.findByManageHash(hash).orElseThrow(PublicBookingService::notFound));
     }
 
-    private void send(QueueDirectory.Queue queue, PublicSiteCard card, Appointment a, String token, String subject, String heading) {
+    /** The confirmation (with the management link) or the notice of a move, from the platform's French dictionary. */
+    private void send(QueueDirectory.Queue queue, PublicSiteCard card, Appointment a, String token, String template) {
         if (a.getCustomerEmail() == null) {
             return;
         }
         ZonedDateTime at = a.getStartsAt().atZone(ZONE);
         String where = (card == null ? "" : card.siteName() + (card.address() == null ? "" : ", " + card.address()) + " - ") + queue.queueName();
-        String body = "Bonjour" + (a.getCustomerName() == null ? "" : " " + a.getCustomerName()) + ",\n\n"
-                + heading + " : " + DAY.format(at) + " à " + TIME.format(at) + ".\n" + where + "\n\n"
-                + (token == null ? "Le lien reçu à la réservation reste valable pour l’annuler ou le déplacer.\n"
-                : "Pour l’annuler ou le déplacer : " + appUrl + "/rdv/" + token + "\nCe lien est personnel : ne le transférez pas.\n");
+        Map<String, String> params = new java.util.HashMap<>();
+        params.put("name", a.getCustomerName() == null ? "" : a.getCustomerName());
+        params.put("when", DAY.format(at) + " à " + TIME.format(at));
+        params.put("where", where);
+        if (token != null) {
+            params.put("link", appUrl + "/rdv/" + token);
+        }
         try {
-            emails.send(a.getOrganizationId(), a.getCustomerEmail(), subject, body);
+            emails.send(a.getOrganizationId(), a.getCustomerEmail(), template, params);
         } catch (RuntimeException e) {
             // the appointment stands; the page shows the link as well
             log.warn("confirmation e-mail of an appointment not queued: {}", e.getMessage());

@@ -14,7 +14,11 @@ import java.util.List;
 @Component
 public class FakeEmails {
 
-    public record Sent(String organizationId, String recipient, String subject, String body) {
+    public record Sent(String organizationId, String recipient, String template, java.util.Map<String, Object> params) {
+        public String param(String key) {
+            Object value = params.get(key);
+            return value == null ? "" : String.valueOf(value);
+        }
     }
 
     private final InMemoryMessageBus bus;
@@ -29,7 +33,12 @@ public class FakeEmails {
     public List<Sent> sent() {
         relay.drain();
         return bus.published(EventTypes.EMAIL_REQUESTED).stream()
-                .map(e -> new Sent(e.organizationId(), e.text("recipient"), e.text("subject"), e.text("body"))).toList();
+                .map(e -> {
+                    assert e.version() == 2 : "EmailRequested is version 2 (a template)";
+                    @SuppressWarnings("unchecked")
+                    java.util.Map<String, Object> params = (java.util.Map<String, Object>) e.payload().get("params");
+                    return new Sent(e.organizationId(), e.text("recipient"), e.text("template"), params);
+                }).toList();
     }
 
     public void clear() {

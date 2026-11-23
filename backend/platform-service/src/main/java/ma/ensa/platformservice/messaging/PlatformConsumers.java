@@ -43,8 +43,10 @@ public class PlatformConsumers {
     private final JdbcClient jdbc;
     private final Platform platform;
     private final EmailSender email;
+    private final ma.ensa.platformservice.email.EmailTemplates templates;
 
-    public PlatformConsumers(JdbcClient jdbc, Platform platform, EmailSender email) {
+    public PlatformConsumers(JdbcClient jdbc, Platform platform, EmailSender email, ma.ensa.platformservice.email.EmailTemplates templates) {
+        this.templates = templates;
         this.jdbc = jdbc;
         this.platform = platform;
         this.email = email;
@@ -60,17 +62,21 @@ public class PlatformConsumers {
         }
     }
 
+    @SuppressWarnings("unchecked")
     void emailRequested(EventEnvelope event, MessageBus.Delivery delivery) {
         UUID org = organization(event);
         String recipient = event.text("recipient").trim();
-        String subject = event.text("subject");
-        String body = event.text("body");
-        if (org == null || !EMAIL.matcher(recipient).matches() || recipient.length() > 254 || subject.isBlank() || subject.length() > 200
-                || body.isBlank() || body.length() > 4000) {
-            log.warn("e-mail request {} dropped: unknown organization or malformed", event.id());
+        String template = event.text("template");
+        Map<String, String> params = new java.util.HashMap<>();
+        if (event.payload().get("params") instanceof Map<?, ?> values) {
+            ((Map<String, Object>) values).forEach((k, v) -> params.put(k, v == null ? "" : cut(String.valueOf(v), 500)));
+        }
+        if (org == null || !EMAIL.matcher(recipient).matches() || recipient.length() > 254 || event.version() != 2
+                || !ma.ensa.platformservice.email.EmailTemplates.CUSTOMER.contains(template) || !templates.exists(template)) {
+            log.warn("e-mail request {} dropped: unknown organization, malformed or not a customer template", event.id());
             return;
         }
-        platform.run(() -> email.send(org, recipient, subject, body));
+        platform.run(() -> email.send(org, recipient, template, params));
     }
 
     void auditRecorded(EventEnvelope event, MessageBus.Delivery delivery) {

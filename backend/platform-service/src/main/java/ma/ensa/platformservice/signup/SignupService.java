@@ -116,9 +116,8 @@ public class SignupService {
         });
 
         String link = properties.publicUrl() + "/signup/verify?token=" + verificationToken;
-        email.send(organizationId, address, "Confirmez votre adresse e-mail",
-                "Bonjour " + name + ",\n\nConfirmez votre adresse pour continuer l'inscription de "
-                        + request.organizationName().trim() + " :\n" + link + "\n\nCe lien expire dans 48 heures.");
+        email.send(organizationId, address, "signup.verify",
+                java.util.Map.of("name", name, "organization", request.organizationName().trim(), "link", link));
         return new SignupCreated(signupId, signupToken, organizationId, "PENDING_PAYMENT");
     }
 

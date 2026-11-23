@@ -12,7 +12,7 @@
 import {
   ApiError, type AuditEntry, type AuditQuery, type BillingOverview, type DowngradeChoice, type FullStats, type PaymentToReview,
   type PlanChange, type PlatformAuditEntry, type PlatformOrg, type Role, type SimpleStats, type SupportGrant,
-  type BookingInput, type PublicAppointment, type PublicQueue, type PublicTicket, type Slots,
+  type BookingInput, type FailedEmail, type PublicAppointment, type PublicQueue, type PublicTicket, type Slots,
   type Appointment, type Checkout, type Counter, type Dashboard, type OnboardingInput, type OrgStatus, type OrgType,
   type Plan, type PlanCode, type Queue, type QueueInput, type Session, type SignupDraft, type Site, type SiteInput,
   type StaffInput, type StaffMember, type Ticket,
@@ -202,6 +202,9 @@ export const platformAudit = async (query: AuditQuery = {}): Promise<PlatformAud
   }));
 
 export const paymentsToReview = () => http<PaymentToReview[]>('GET', '/api/platform/admin/payments-to-review');
+/** E-mails that failed after the last retry (no recipient, no content), and sending one again (SUPER_ADMIN). */
+export const failedEmails = () => http<FailedEmail[]>('GET', '/api/platform/admin/emails/failed');
+export const resendEmail = (id: string) => http<FailedEmail[]>('POST', `/api/platform/admin/emails/${encodeURIComponent(id)}/resend`);
 export const resolvePaymentReview = (eventId: string) =>
   http<PaymentToReview[]>('POST', `/api/platform/admin/payments-to-review/${encodeURIComponent(eventId)}/resolve`);
 

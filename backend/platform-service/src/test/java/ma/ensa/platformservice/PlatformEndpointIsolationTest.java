@@ -67,6 +67,8 @@ class PlatformEndpointIsolationTest extends PlatformIntegrationTest {
             entry("POST /api/platform/admin/organizations/{id}/suspend", o -> post("/api/platform/admin/organizations/" + o.id() + "/suspend")),
             entry("POST /api/platform/admin/organizations/{id}/lift", o -> post("/api/platform/admin/organizations/" + o.id() + "/lift")),
             entry("GET /api/platform/admin/payments-to-review", o -> get("/api/platform/admin/payments-to-review")),
+            entry("GET /api/platform/admin/emails/failed", o -> get("/api/platform/admin/emails/failed")),
+            entry("POST /api/platform/admin/emails/{id}/resend", o -> post("/api/platform/admin/emails/" + o.site1() + "/resend")),
             entry("GET /api/platform/admin/audit", o -> get("/api/platform/admin/audit").param("organization", o.id().toString())),
             entry("POST /api/platform/admin/payments-to-review/{eventId}/resolve", o -> post("/api/platform/admin/payments-to-review/evt_x/resolve")),
             entry("POST /api/platform/admin/organizations/{id}/extend-grace", o -> post("/api/platform/admin/organizations/" + o.id() + "/extend-grace")

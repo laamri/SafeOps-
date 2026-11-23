@@ -9,13 +9,29 @@ public record PlatformProperties(Keycloak keycloak, String publicUrl, Email emai
     public PlatformProperties {
         payments = payments == null ? new Payments("auto", null, null) : payments;
         billing = billing == null ? new Billing(2, 2, 90, "") : billing;
+        email = email == null ? new Email("fake", "", 5, null) : email;
     }
 
     public record Keycloak(String baseUrl, String realm, String clientId, String clientSecret) {
     }
 
-    /** simulated = messages only land in the email_outbox table. */
-    public record Email(boolean simulated) {
+    /**
+     * @param mode        fake (nothing leaves the platform; the signup page shows its own e-mails) or smtp
+     * @param from        the sender address (SMTP_FROM), required with smtp
+     * @param maxAttempts delivery attempts before an e-mail is FAILED
+     * @param firstRetry  the delay before the second attempt (then x3, at most 30 minutes)
+     */
+    public record Email(String mode, String from, int maxAttempts, java.time.Duration firstRetry) {
+        public Email {
+            mode = mode == null || mode.isBlank() ? "fake" : mode;
+            maxAttempts = maxAttempts < 1 ? 5 : maxAttempts;
+            firstRetry = firstRetry == null ? java.time.Duration.ofSeconds(30) : firstRetry;
+        }
+
+        /** The signup page may show the e-mails it was sent (nothing was really sent). */
+        public boolean simulated() {
+            return !"smtp".equals(mode);
+        }
     }
 
     /**

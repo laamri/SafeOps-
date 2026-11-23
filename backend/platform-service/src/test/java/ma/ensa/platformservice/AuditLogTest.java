@@ -140,7 +140,8 @@ class AuditLogTest extends PlatformIntegrationTest {
     void theProvidersApiNeverAnswersCustomerData() throws Exception {
         BillingFixture org = BillingFixture.create("PRO", "ACTIVE", null, "2026-12-01");
         String canary = "canary-" + UUID.randomUUID();
-        MessagingSupport.customerEmail(bus, relay, org.id, canary + "@client.test", "Bientôt votre tour - " + canary, "Bonjour " + canary);
+        MessagingSupport.customerEmail(bus, relay, org.id, canary + "@client.test", "appointment.reminder",
+                Map.of("name", canary, "when", "demain", "reason", canary));
         assertThat(org.count("SELECT count(*) FROM email_outbox WHERE organization_id = :org")).isEqualTo(1);
         List<String> endpoints = new ArrayList<>();
         for (Map.Entry<RequestMappingInfo, HandlerMethod> e : mappings.getHandlerMethods().entrySet()) {

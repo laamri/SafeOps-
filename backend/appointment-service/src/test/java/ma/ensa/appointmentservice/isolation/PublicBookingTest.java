@@ -112,7 +112,8 @@ class PublicBookingTest {
         assertThat(emails.sent()).hasSize(1);
         assertThat(emails.sent().get(0).recipient()).isEqualTo("salma@client.test");
         assertThat(emails.sent().get(0).organizationId()).isEqualTo("org-a");
-        assertThat(emails.sent().get(0).body()).contains("https://app.tiko.test/rdv/" + token);
+        assertThat(emails.sent().get(0).template()).isEqualTo("appointment.confirmed");
+        assertThat(emails.sent().get(0).param("link")).isEqualTo("https://app.tiko.test/rdv/" + token);
         assertThat(single("SELECT manage_hash FROM appointment")).isEqualTo(PublicTokens.hash(token));
         assertThat(single("SELECT count(*) FROM appointment WHERE strpos(row(appointment.*)::text, '" + token + "') > 0")).isEqualTo("0");
         // the slot is no longer offered

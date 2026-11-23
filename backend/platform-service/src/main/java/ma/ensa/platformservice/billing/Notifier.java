@@ -74,31 +74,12 @@ public class Notifier {
                     .query((rs, i) -> new Org(rs.getString(1), rs.getObject(2, LocalDate.class))).single();
             List<String> admins = jdbc.sql("SELECT email FROM membership WHERE organization_id = ? AND role = 'ORG_ADMIN' AND active ORDER BY created_at")
                     .param(organizationId).query(String.class).list();
-            String[] message = message(code, org.name(), org.due());
+            String template = "billing." + code.name().toLowerCase(java.util.Locale.ROOT);
+            java.util.Map<String, String> values = java.util.Map.of("organization", org.name(), "due", org.due() == null ? "" : DAY.format(org.due()));
             for (String admin : admins) {
-                email.send(organizationId, admin, message[0], message[1]);
+                email.send(organizationId, admin, template, values);
             }
             return true;
         });
-    }
-
-    private String[] message(Code code, String organization, LocalDate due) {
-        String dueText = due == null ? "" : DAY.format(due);
-        return switch (code) {
-            case DUE_SOON -> new String[]{"Votre prochaine échéance Tiko",
-                    "Bonjour,\n\nL'abonnement de " + organization + " arrive à échéance le " + dueText
-                            + ". Pensez à régler la facture depuis la page « Offre et paiement » de votre espace."};
-            case PAST_DUE -> new String[]{"Paiement en attente",
-                    "Bonjour,\n\nL'échéance du " + dueText + " de " + organization + " n'est pas encore réglée. Votre espace reste accessible "
-                            + "pendant le délai de grâce, puis il sera suspendu. Réglez la facture depuis « Offre et paiement »."};
-            case SUSPENDED -> new String[]{"Accès suspendu",
-                    "Bonjour,\n\nL'accès de " + organization + " à Tiko est suspendu. Vos données sont conservées. "
-                            + "Connectez-vous en administrateur pour en savoir plus."};
-            case REACTIVATED -> new String[]{"Accès rétabli",
-                    "Bonjour,\n\nMerci : l'accès de " + organization + " à Tiko est rétabli."};
-            case CANCELLED -> new String[]{"Abonnement résilié",
-                    "Bonjour,\n\nL'abonnement de " + organization + " est résilié. Vos données seront supprimées dans "
-                            + "le délai annoncé, sauf les factures, conservées pour la comptabilité."};
-        };
     }
 }

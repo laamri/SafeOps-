@@ -1,13 +1,15 @@
 package ma.ensa.platformservice.email;
 
+import java.util.Map;
 import java.util.UUID;
 
 /**
- * Sends an e-mail. Called inside the business transaction: an implementation must only record
- * the message (outbox) and let delivery happen after commit, so a rolled-back signup sends nothing.
- * Today only {@link OutboxEmailSender} exists (simulated: stored, never delivered).
+ * Sends an e-mail written from a template of the French dictionary ({@link EmailTemplates}). Called
+ * inside the business transaction: the e-mail is only recorded (email_outbox + an EmailQueued
+ * event) and delivered after commit, through the broker, so a rolled-back signup sends nothing and
+ * a delivery failure never undoes the signup.
  */
 public interface EmailSender {
 
-    void send(UUID organizationId, String recipient, String subject, String body);
+    void send(UUID organizationId, String recipient, String template, Map<String, String> params);
 }
