@@ -21,7 +21,7 @@ import { dayOf, today as todayInCasablanca } from './clock';
 
 type ServerPlan = Omit<Plan, 'monthlyPrice'> & { monthlyPrice: number | null };
 type ServerMe = { user: Session['user']; org: Session['org'] | null; plan: ServerPlan | null; billing: Session['billing'] | null };
-type ServerQueue = { id: number; siteId: string; name: string; prefix: string; counter: string; avgServiceMinutes: number; waiting: number; estimatedWaitMinutes: number; open: boolean };
+type ServerQueue = { id: number; siteId: string; name: string; prefix: string; counter: string; avgServiceMinutes: number; waiting: number; estimatedWaitMinutes: number; open: boolean; publicCode?: string };
 type ServerTicket = { id: string; code: string; status: Ticket['status']; queueId: number; queueName: string; counter: string; customerName: string | null; position: number; estimatedWaitMinutes: number; createdAt: string; calledAt: string | null };
 type ServerCounter = { queue: ServerQueue; current: ServerTicket | null; waiting: ServerTicket[] };
 type ServerAppointment = { id: string; siteId: string; queueId: number; startsAt: string; reason: string; status: Appointment['status']; createdAt: string; customerName: string | null };
@@ -52,7 +52,7 @@ export const sites = () => http<Site[]>('GET', '/api/platform/sites');
 export const createSite = (input: SiteInput) => http<Site>('POST', '/api/platform/sites', input);
 export const updateSite = (id: string, input: SiteInput) => http<Site>('PUT', `/api/platform/sites/${encodeURIComponent(id)}`, input);
 
-const queue = (q: ServerQueue): Queue => ({ ...q, id: String(q.id), publicCode: '' });
+const queue = (q: ServerQueue): Queue => ({ ...q, id: String(q.id), publicCode: q.publicCode ?? '' });
 
 export const queues = async (siteId: string) =>
   (await http<ServerQueue[]>('GET', `/api/queues?siteId=${encodeURIComponent(siteId)}`)).map(queue);

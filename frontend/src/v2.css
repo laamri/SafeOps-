@@ -61,7 +61,7 @@
 .public-link-row { display: flex; align-items: center; gap: 14px; padding: 10px; border-radius: 14px; border: 1px solid hsl(var(--border)); }
 .public-link-row > span { display: flex; flex-direction: column; flex: 1; min-width: 0; }
 .public-link-row small { font-family: var(--app-font-mono); color: hsl(var(--muted-foreground)); overflow-wrap: anywhere; }
-.qr-box { fill: #122235; background: #fff; border-radius: 8px; flex: none; }
+.qr-code { background: #fff; border-radius: 8px; flex: none; display: block; }
 .public-url { font-family: var(--app-font-mono); font-size: 12.5px; display: inline-flex; gap: 6px; align-items: center; margin: 6px 0; }
 
 /* forms */
@@ -289,3 +289,4 @@ small.cell-sub.inline-sub { display: inline; margin: 0 4px 0 0; }
 /* step 2C: statistics side by side, filter inputs */
 .stats-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
 .plain-input { border: 1px solid hsl(var(--border)); border-radius: 10px; padding: 8px 10px; font: inherit; background: transparent; color: inherit; min-width: 0; }
+.qr-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 10px; }
