@@ -10,7 +10,7 @@ import { Link, useLocation } from 'wouter';
 import { ArrowRight, CalendarDays, Check, CheckCircle2, Clock3, MapPin, ShieldCheck, Ticket as TicketIcon, Users } from 'lucide-react';
 import { ApiError, api, type OrgType, type PublicTicket, type Slot } from '../api';
 import { serverChanged } from '../http';
-import { VocabularyProvider, errorText, formatDate, formatDay, formatTime, useT } from '../i18n';
+import { VocabularyProvider, errorText, formatDate, formatShortDay, formatTime, useT } from '../i18n';
 import { useApi } from '../shared/use-api';
 import { Brand, ConfirmDialog, ErrorNote, Pill } from '../shared/ui';
 
@@ -178,7 +178,7 @@ function SlotPicker({ slots, value, onChange }: { slots: Slot[]; value: string |
   return (
     <div className="slot-picker">
       <div className="day-row" role="tablist">
-        {days.slice(0, 14).map(d => <button type="button" key={d} role="tab" aria-selected={d === shown} className={`slot day ${d === shown ? 'selected' : ''}`} onClick={() => setDay(d)}>{formatDay(d)}</button>)}
+        {days.slice(0, 14).map(d => <button type="button" key={d} role="tab" aria-selected={d === shown} className={`slot day ${d === shown ? 'selected' : ''}`} onClick={() => setDay(d)}>{formatShortDay(d)}</button>)}
       </div>
       <div className="slots-row" data-testid="slots">
         {slots.filter(s => s.day === shown).map(s => (

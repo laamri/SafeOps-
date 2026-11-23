@@ -63,5 +63,8 @@ export const formatTime = (iso: string) => new Date(iso).toLocaleTimeString(LOCA
 /** A plain day (yyyy-mm-dd, e.g. a due date): shown as that day, whatever the time zone. */
 export const formatDay = (isoDay: string) =>
   new Date(`${isoDay}T12:00:00Z`).toLocaleDateString(LOCALE, { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+/** A plain day, short (e.g. "mar. 24 nov."), for day choosers on a phone. */
+export const formatShortDay = (isoDay: string) =>
+  new Date(`${isoDay}T12:00:00Z`).toLocaleDateString(LOCALE, { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short' });
 /** Today in Casablanca, for headers. */
 export const formatToday = () => formatDay(today()).replace(/\s\d{4}$/, '');

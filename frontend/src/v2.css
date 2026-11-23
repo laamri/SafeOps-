@@ -294,3 +294,5 @@ small.cell-sub.inline-sub { display: inline; margin: 0 4px 0 0; }
 .slot-picker { display: grid; gap: 10px; min-width: 0; }
 .day-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
 .day-row .slot.day { flex: none; white-space: nowrap; }
+/* the day chooser on a phone: chips sized to their text, the row scrolls sideways */
+.client-app .day-row .slot.day { width: auto; min-height: 40px; padding: 0 14px; font-size: 13px; }

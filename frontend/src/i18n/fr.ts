@@ -148,11 +148,8 @@ export const fr = {
   // ---------------------------------------------------------------- audit log (codes sent by the server)
   'audit.ORG_CREATED': 'Organisation créée',
   'audit.PAYMENT_RECEIVED': 'Paiement reçu',
-  'audit.STRIPE_EVENT_IGNORED': 'Événement Stripe ignoré',
   'audit.STATUS_CHANGED': 'Statut changé',
-  'audit.STATUS_FORCED': 'Statut forcé (prototype)',
   'audit.TRANSITION_REFUSED': 'Transition refusée',
-  'audit.SUSPENSION_REASON_CHANGED': 'Motif de suspension changé',
   'audit.SITE_CREATED': 'Site créé',
   'audit.SITE_UPDATED': 'Site modifié',
   'audit.STAFF_INVITED': 'Membre invité',
@@ -616,7 +613,7 @@ export const fr = {
   'signup.onboarding.inviteHint': 'Il sera agent de ce {site}. Vous pourrez inviter d’autres membres plus tard.',
   'signup.onboarding.finish': 'Terminer',
   'signup.onboarding.doneTitle': 'Votre espace est prêt',
-  'signup.onboarding.doneText': 'Votre premier centre et sa première file sont créés. Le QR code de la file arrive avec les pages clients (étape 2B).',
+  'signup.onboarding.doneText': 'Votre premier {site} et sa première file sont créés. Son QR code est dans Files : imprimez la fiche et affichez-la à l’entrée.',
   'signup.onboarding.open': 'Ouvrir mon espace',
   'signup.onboarding.already': 'Le démarrage est déjà fait.',
 
