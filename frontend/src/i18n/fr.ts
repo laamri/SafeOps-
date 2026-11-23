@@ -178,23 +178,6 @@ export const fr = {
   'audit.SUPPORT_ACCESS_USED': 'Consultation par le support',
 
   // ---------------------------------------------------------------- prototype
-  'proto.tag': 'PROTOTYPE',
-  'proto.tagHint': 'Données d’exemple en mémoire. Elles seront remplacées par le vrai serveur.',
-  'proto.panel.button': 'Prototype',
-  'proto.panel.title': 'Scénario prototype',
-  'proto.panel.hint': 'Remplace la plateforme (paiement, tâche du jour, super admin) pour voir chaque état des écrans.',
-  'proto.panel.type': 'Type d’organisation',
-  'proto.panel.plan': 'Offre',
-  'proto.panel.planBlocked': 'Pas de changement d’offre en retard de paiement ou suspendu.',
-  'proto.panel.status': 'Statut',
-  'proto.panel.reason': 'Motif de suspension',
-  'proto.panel.role': 'Rôle',
-  'proto.panel.goLanding': 'Vitrine',
-  'proto.panel.goSignup': 'Inscription',
-  'proto.panel.goOrg': 'Espace établissement',
-  'proto.panel.goQueue': 'File d’exemple (QR)',
-  'proto.panel.goPlatform': 'Console plateforme',
-  'proto.panel.reset': 'Remettre les données d’exemple',
 
   // ---------------------------------------------------------------- landing (B2B showcase)
   'landing.nav.features': 'Fonctionnalités',

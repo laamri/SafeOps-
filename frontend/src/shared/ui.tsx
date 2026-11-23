@@ -34,12 +34,6 @@ export function StatTile({ title, value, sub, icon }: { title: string; value: st
   return <article className="stat-tile soft-card"><div className="stat-top"><span>{title}</span><i className="teal-text">{icon}</i></div><b>{value}</b>{sub && <small>{sub}</small>}</article>;
 }
 
-/** Marks example data (the customer pages: still on the prototype store). */
-export function PrototypeTag() {
-  const t = useT();
-  return <span className="proto-tag" title={t('proto.tagHint')}>{t('proto.tag')}</span>;
-}
-
 export const planName = (t: ReturnType<typeof useT>, code: PlanCode) => t(`plan.${code}` as TKey);
 
 /** The cheapest plan that contains a module: what the "included in ..." badge names. */

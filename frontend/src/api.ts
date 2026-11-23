@@ -14,7 +14,6 @@
  * real backend too.
  * The types and the error codes are the contract the screens rely on.
  */
-import * as memory from './api-memory';
 import * as server from './api-server';
 import { onServerChange } from './http';
 
@@ -195,14 +194,6 @@ export type PublicAppointment = {
   orgType: OrgType; siteName: string | null; city: string | null; address: string | null; shortName: string | null; color: string | null; tint: string | null;
 };
 
-/** The prototype store's shapes (to be removed with it). */
-export type PrototypePublicQueue = {
-  code: string; available: boolean; orgType: OrgType;
-  queueName: string; open: boolean; waiting: number; estimatedWaitMinutes: number;
-  siteName: string; city: string; address: string; shortName: string; color: string; tint: string;
-  opensAt: string; closesAt: string;
-};
-export type Booking = { appointment: Appointment; manageLink: string };
 
 // ---------------------------------------------------------------- signup
 
@@ -228,10 +219,6 @@ export type PlatformAuditEntry = AuditEntry & { orgId: string; orgName: string }
 /** A provider event ignored as stale: maybe a real payment, a human checks it. */
 export type PaymentToReview = { eventId: string; organizationId: string; organizationName: string; eventCreatedAt: string; receivedAt: string; paymentId: string | null; amountMinor: number | null; paymentStatus: string | null };
 
-// ---------------------------------------------------------------- prototype controls
-
-export type Scenario = { plan: PlanCode; status: OrgStatus; suspensionReason: SuspensionReason | null; role: Role; orgType: OrgType };
-
 // ---------------------------------------------------------------- errors
 
 /** Same shape the real server will use: an HTTP status and a stable code the screens translate. */
@@ -256,45 +243,9 @@ export class ApiError extends Error {
 
 export type { Invitation, OutboxMessage } from './api-server';
 
-/**
- * The in-memory PROTOTYPE store, complete. Used by the public customer pages (not connected yet)
- * and by the tests of its business rules.
- */
-export const prototypeStore = {
-  subscribe: memory.subscribe,
-  plans: () => memory.call(memory.plans),
-  session: () => memory.call(memory.session),
-  sites: () => memory.call(memory.sites),
-  counter: (queueId: string) => memory.call(() => memory.counter(queueId)),
-  callNext: (queueId: string) => memory.call(() => memory.callNext(queueId)),
-  staff: () => memory.call(memory.staff),
-  changePlan: (plan: PlanCode) => memory.call(() => memory.changePlan(plan)),
-  downgradeChoice: () => memory.call(memory.downgradeChoice),
-  confirmChoice: (siteIds: string[], staffIds: string[]) => memory.call(() => memory.confirmChoice(siteIds, staffIds)),
-  payNow: () => memory.call(memory.payNow),
-  publicQueue: (code: string) => memory.call(() => memory.publicQueue(code)),
-  takeTicket: (code: string, name: string) => memory.call(() => memory.takeTicket(code, name)),
-  organizations: () => memory.call(memory.organizations),
-  platformAudit: () => memory.call(memory.platformAudit),
-  platformSuspend: (orgId: string) => memory.call(() => memory.platformSuspend(orgId)),
-  platformLift: (orgId: string) => memory.call(() => memory.platformLift(orgId)),
-  platformCancel: (orgId: string) => memory.call(() => memory.platformCancel(orgId)),
-  prototype: {
-    scenario: () => memory.call(memory.scenario),
-    setScenario: (patch: Partial<Scenario>) => memory.call(() => memory.setScenario(patch)),
-    reset: () => memory.call(memory.reset),
-    simulateCall: (ticketId: string) => memory.call(() => memory.simulateCall(ticketId)),
-    runDailyJob: (when: 'today' | 'dueDate' | 'dueDatePlus3') => memory.call(() => memory.runDailyJob(when)),
-  },
-};
-
 export const api = {
-  /** The data hooks listen here and reload when data changed (a write to the server, or the prototype store). */
-  subscribe: (listener: () => void) => {
-    const fromServer = onServerChange(listener);
-    const fromMemory = memory.subscribe(listener);
-    return () => { fromServer(); fromMemory(); };
-  },
+  /** The data hooks listen here and reload when data changed (a write to the server). */
+  subscribe: (listener: () => void) => onServerChange(listener),
 
   plans: server.plans,
 
@@ -376,6 +327,4 @@ export const api = {
   paymentsToReview: server.paymentsToReview,
   resolvePaymentReview: server.resolvePaymentReview,
 
-  // PROTOTYPE only: the scenario switcher of the customer pages (still on the prototype store).
-  prototype: prototypeStore.prototype,
 };

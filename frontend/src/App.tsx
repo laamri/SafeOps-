@@ -1,13 +1,12 @@
 import './tiko.css';
 import './workspace.css';
 import './v2.css';
-import { Route, Switch, useLocation } from 'wouter';
+import { Route, Switch } from 'wouter';
 import { Landing } from './landing/Landing';
 import { StaffLogin } from './org/StaffLogin';
 import { OrgSpace } from './org/OrgSpace';
 import { BookingPage, ManageAppointmentPage, PublicQueuePage, TicketPage } from './customer/CustomerPages';
 import { PlatformConsole } from './platform/PlatformConsole';
-import { ScenarioSwitcher } from './shared/ScenarioSwitcher';
 import { Signup } from './signup/Signup';
 import { FakeCheckout } from './billing/FakeCheckout';
 
@@ -19,13 +18,6 @@ import { FakeCheckout } from './billing/FakeCheckout';
  *   /t/:token         ticket           /rdv/:token          manage an appointment
  *   /platform/:page   platform console (SUPER_ADMIN, SUPPORT)
  */
-const PROTOTYPE_PAGES = /^\/(q|t|rdv)(\/|$)/;
-
-function PrototypePanel() {
-  const [location] = useLocation();
-  return PROTOTYPE_PAGES.test(location) ? <ScenarioSwitcher /> : null;
-}
-
 export default function App() {
   return (
     <>
@@ -45,8 +37,6 @@ export default function App() {
       <Route path="/platform/:page">{params => <PlatformConsole page={params.page} />}</Route>
       <Route><Landing /></Route>
     </Switch>
-    {/* PROTOTYPE only, on the pages that still use the prototype store (the customer pages) */}
-    <PrototypePanel />
     </>
   );
 }

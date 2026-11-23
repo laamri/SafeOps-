@@ -3,7 +3,7 @@
  * PROTOTYPE label. Since 2C nothing of the organization space or of the platform console is "not
  * connected": plans, modules and limits are decided by the server, which the screens follow.
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { ERROR_CODES, api } from './api';
 import * as server from './api-server';
@@ -49,5 +49,15 @@ describe('the organization space, the signup, the platform console and the custo
     const publicPart = code.slice(code.indexOf('// ---------------------------------------------------------------- customers (no account)'));
     expect(publicPart).not.toMatch(/organizationId|siteId|X-Tiko-Organization/);
     expect(publicPart).toMatch(/auth: false/);
+  });
+
+  it('the build contains no demo data: no prototype store, no scenario panel, no example records', () => {
+    const root = new URL('.', import.meta.url);
+    const files = (readdirSync(root, { recursive: true }) as string[]).filter(f => /\.(ts|tsx)$/.test(f) && !f.endsWith('.test.ts'));
+    expect(files).not.toContain('api-memory.ts');
+    for (const f of files) {
+      const text = readFileSync(new URL(f, root), 'utf8');
+      expect(text, f).not.toMatch(/api-memory|ScenarioSwitcher|PrototypeTag|exemple-lien|org_example|Leila F\.|k7p2xq/);
+    }
   });
 });
