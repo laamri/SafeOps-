@@ -175,6 +175,7 @@ export const revokeSupport = (id: string) => http<SupportGrant[]>('POST', `/api/
 type ServerOrgSummary = {
   id: string; name: string; type: OrgType; plan: PlanCode; pendingPlan: PlanCode | null; status: OrgStatus; suspensionReason: 'UNPAID' | 'MANUAL' | null;
   dueDate: string | null; graceUntil: string | null; cancelAtPeriodEnd: boolean; createdAt: string; usage: { sites: number; activeStaff: number };
+  supportAccessUntil: string | null;
 };
 type ServerAuditEntry = { id: string; at: string; organizationId: string | null; organizationName: string | null; actor: string; code: string; detail: string };
 
@@ -187,6 +188,7 @@ export async function platformMe(): Promise<{ name: string; role: Role }> {
 const platformOrg = (o: ServerOrgSummary): PlatformOrg => ({
   id: o.id, name: o.name, type: o.type, plan: o.plan, pendingPlan: o.pendingPlan, status: o.status, suspensionReason: o.suspensionReason,
   dueDate: o.dueDate, createdAt: o.createdAt, selectionRequired: false, sites: o.usage.sites, staff: o.usage.activeStaff,
+  supportAccessUntil: o.supportAccessUntil ?? null,
 });
 
 export const organizations = async () => (await http<ServerOrgSummary[]>('GET', '/api/platform/admin/organizations')).map(platformOrg);

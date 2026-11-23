@@ -8,6 +8,7 @@ import { Link, useLocation } from 'wouter';
 import { TriangleAlert, ArrowLeft, BarChart3, Building2, CalendarDays, ChevronDown, ChevronRight, History, LayoutDashboard, List, Lock, LogOut, Ticket, Users, Zap, type LucideIcon } from 'lucide-react';
 import { ApiError, api, type ModuleCode, type Plan, type Role, type Session, type Site } from '../api';
 import { login, logout } from '../auth';
+import { leaveSupport, supportOrganization } from '../support';
 import { VocabularyProvider, errorText, formatDay, formatToday, useT, type TKey } from '../i18n';
 import { useApi } from '../shared/use-api';
 import { Brand, LockedBadge, lowestPlanWith, planName } from '../shared/ui';
@@ -25,16 +26,18 @@ export type Page = 'dashboard' | 'counter' | 'appointments' | 'queues' | 'stats'
 
 type NavItem = { page: Page; icon: LucideIcon; roles: Role[]; module?: ModuleCode };
 const STAFF: Role[] = ['AGENT', 'MANAGER', 'ORG_ADMIN'];
+/** SUPPORT: the provider's staff inside an organization that granted support access, read-only (the server refuses every write). */
+const READERS: Role[] = [...STAFF, 'SUPPORT'];
 const NAV: NavItem[] = [
-  { page: 'dashboard', icon: LayoutDashboard, roles: STAFF },
-  { page: 'counter', icon: Ticket, roles: STAFF },
-  { page: 'appointments', icon: CalendarDays, roles: STAFF },
-  { page: 'queues', icon: List, roles: ['MANAGER', 'ORG_ADMIN'] },
-  { page: 'stats', icon: BarChart3, roles: STAFF },
-  { page: 'sites', icon: Building2, roles: ['ORG_ADMIN'] },
-  { page: 'team', icon: Users, roles: ['MANAGER', 'ORG_ADMIN'] },
-  { page: 'plan', icon: Zap, roles: ['ORG_ADMIN'] },
-  { page: 'audit', icon: History, roles: ['ORG_ADMIN'], module: 'AUDIT' },
+  { page: 'dashboard', icon: LayoutDashboard, roles: READERS },
+  { page: 'counter', icon: Ticket, roles: READERS },
+  { page: 'appointments', icon: CalendarDays, roles: READERS },
+  { page: 'queues', icon: List, roles: ['MANAGER', 'ORG_ADMIN', 'SUPPORT'] },
+  { page: 'stats', icon: BarChart3, roles: READERS },
+  { page: 'sites', icon: Building2, roles: ['ORG_ADMIN', 'SUPPORT'] },
+  { page: 'team', icon: Users, roles: ['MANAGER', 'ORG_ADMIN', 'SUPPORT'] },
+  { page: 'plan', icon: Zap, roles: ['ORG_ADMIN', 'SUPPORT'] },
+  { page: 'audit', icon: History, roles: ['ORG_ADMIN', 'SUPPORT'], module: 'AUDIT' },
 ];
 
 type OrgContextValue = { session: Session; plans: Plan[]; sites: Site[]; site: Site | null; setSiteId: (id: string) => void };
@@ -61,6 +64,10 @@ function SessionProblem({ error, page }: { error: unknown; page: string }) {
   if (code === 'UNAUTHENTICATED') {
     return <Screen eyebrowKey="org.eyebrow" titleKey="org.gate.signIn.title" textKey="org.gate.signIn.text" action={['org.gate.signIn.action', () => login(`/app/${page}`)]} />;
   }
+  if (code === 'NO_ORGANIZATION' && supportOrganization()) {
+    // the grant expired or was revoked: the provider gets no organization any more
+    return <Screen eyebrowKey="org.eyebrow" titleKey="support.ended.title" textKey="support.ended.text" action={['support.backToConsole', backToConsole]} />;
+  }
   if (code === 'NO_ORGANIZATION') {
     return <Screen eyebrowKey="org.eyebrow" titleKey="org.gate.noOrganization.title" textKey="org.gate.noOrganization.text" action={['org.signOut', logout]} />;
   }
@@ -69,7 +76,7 @@ function SessionProblem({ error, page }: { error: unknown; page: string }) {
 
 function Gate({ session, page }: { session: Session; page: string }) {
   const { org, user } = session;
-  if (!STAFF.includes(user.role)) return <Screen eyebrowKey="org.eyebrow" titleKey="org.gate.platformRole.title" textKey="org.gate.platformRole.text" link={['/platform', 'org.gate.platformRole.link']} />;
+  if (!READERS.includes(user.role)) return <Screen eyebrowKey="org.eyebrow" titleKey="org.gate.platformRole.title" textKey="org.gate.platformRole.text" link={['/platform', 'org.gate.platformRole.link']} />;
   if (org.status === 'PENDING_PAYMENT') return <Screen eyebrowKey="org.eyebrow" titleKey="org.gate.pending.title" textKey="org.gate.pending.text" link={['/signup/payment', 'org.gate.pending.link']} />;
   if (org.status === 'CANCELLED') return <Screen eyebrowKey="org.eyebrow" titleKey="org.gate.cancelled.title" textKey="org.gate.cancelled.text" />;
   if (org.status === 'SUSPENDED' && user.role !== 'ORG_ADMIN') return <Screen eyebrowKey="org.eyebrow" titleKey="org.gate.suspended.title" textKey="org.gate.suspended.text" />;
@@ -173,7 +180,26 @@ function Shell({ page }: { page: string }) {
 }
 
 function StatusBanner() {
-  return <><BillingBanner /><ReadOnlyBanner /></>;
+  return <><SupportBanner /><BillingBanner /><ReadOnlyBanner /></>;
+}
+
+function backToConsole() {
+  leaveSupport();
+  window.location.assign('/platform/support');
+}
+
+/** The provider's support inside this organization: read-only, every request in the organization's audit log. */
+function SupportBanner() {
+  const t = useT();
+  const { session } = useOrg();
+  if (session.user.role !== 'SUPPORT') return null;
+  return (
+    <div className="status-banner amber" data-testid="banner-support">
+      <Lock size={18} />
+      <span>{t('support.banner', { name: session.org.name })}</span>
+      <button className="text-link" onClick={backToConsole} data-testid="leave-support">{t('support.leave')}</button>
+    </div>
+  );
 }
 
 function BillingBanner() {
@@ -215,7 +241,7 @@ function ReadOnlyBanner() {
   if (org.selectionRequired && user.role === 'ORG_ADMIN') {
     return <div className="status-banner amber" data-testid="banner-choose"><TriangleAlert size={18} /><span>{t('org.banner.chooseActive')}</span></div>;
   }
-  if (user.readOnly) return <div className="status-banner amber" data-testid="banner-user-read-only"><Lock size={18} /><span>{t('org.banner.youReadOnly')}</span></div>;
+  if (user.readOnly && user.role !== 'SUPPORT') return <div className="status-banner amber" data-testid="banner-user-read-only"><Lock size={18} /><span>{t('org.banner.youReadOnly')}</span></div>;
   if (site?.readOnly) return <div className="status-banner amber" data-testid="banner-site-read-only"><Lock size={18} /><span>{t('org.banner.siteReadOnly')}</span></div>;
   return null;
 }

@@ -9,7 +9,7 @@
  */
 import { useState } from 'react';
 import { useLocation } from 'wouter';
-import { Building2, History, Lock, ShieldCheck } from 'lucide-react';
+import { Building2, History, LifeBuoy, Lock, ShieldCheck } from 'lucide-react';
 import { ApiError, api, type AuditQuery, type PlatformOrg } from '../api';
 import { login, logout } from '../auth';
 import { formatDate, formatDay, formatTime, formatToday, useT, type TKey } from '../i18n';
@@ -18,10 +18,12 @@ import { Brand, ConfirmDialog, ErrorNote, Pill, StatTile, planName } from '../sh
 import { Screen } from '../org/OrgSpace';
 import { STATUS_TONE } from '../org/Plan';
 import { AuditFilters } from '../org/Audit';
+import { openAsSupport } from '../support';
 
-type Page = 'organizations' | 'audit';
+type Page = 'organizations' | 'support' | 'audit';
 const PAGES: { page: Page; icon: typeof Building2 }[] = [
   { page: 'organizations', icon: Building2 },
+  { page: 'support', icon: LifeBuoy },
   { page: 'audit', icon: History },
 ];
 
@@ -29,7 +31,7 @@ export function PlatformConsole({ page }: { page: string }) {
   const t = useT();
   const [, navigate] = useLocation();
   const me = useApi(() => api.platformMe(), []);
-  const current: Page = page === 'audit' ? 'audit' : 'organizations';
+  const current: Page = page === 'audit' || page === 'support' ? page : 'organizations';
   if (me.error instanceof ApiError && me.error.code === 'UNAUTHENTICATED') {
     return <Screen eyebrowKey="platform.eyebrow" titleKey="org.gate.signIn.title" textKey="org.gate.signIn.text" action={['org.gate.signIn.action', () => login(`/platform/${current}`)]} />;
   }
@@ -60,7 +62,7 @@ export function PlatformConsole({ page }: { page: string }) {
         <section className="tenant-content">
           {readOnly && <div className="status-banner amber" data-testid="support-read-only"><Lock size={18} /><span>{t('platform.readOnly')}</span></div>}
           <div className="page-heading"><div><div className="label">{t('platform.eyebrow')}</div><h1>{t(`platform.nav.${current}` as TKey)}</h1></div></div>
-          {current === 'organizations' ? <Organizations readOnly={readOnly} /> : <AuditLog />}
+          {current === 'organizations' ? <Organizations readOnly={readOnly} /> : current === 'support' ? <SupportAccess /> : <AuditLog />}
         </section>
       </main>
     </div>
@@ -161,6 +163,46 @@ function PaymentsToReview({ readOnly }: { readOnly: boolean }) {
           </tbody>
         </table>
       </div>
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- support access
+
+/**
+ * The organizations whose ORG_ADMIN granted support access, and until when. Opening one shows its
+ * organization space read-only (role SUPPORT, decided by the server at each request); every request
+ * is written to that organization's audit log. Without an active grant, nothing can be opened.
+ */
+function SupportAccess() {
+  const t = useT();
+  const orgs = useApi(() => api.organizations(), []);
+  const granted = (orgs.data ?? []).filter(o => o.supportAccessUntil);
+  const open = (o: PlatformOrg) => {
+    openAsSupport({ id: o.id, name: o.name });
+    window.location.assign('/app/dashboard');
+  };
+  if (orgs.error) return <ErrorNote error={orgs.error} />;
+  return (
+    <>
+      <p className="muted">{t('support.consoleText')}</p>
+      <div className="table-card soft-card" data-testid="support-grants">
+        <table>
+          <thead><tr><th>{t('platform.org')}</th><th>{t('platform.plan')}</th><th>{t('platform.status')}</th><th>{t('support.until')}</th><th /></tr></thead>
+          <tbody>
+            {granted.length ? granted.map(o => (
+              <tr key={o.id}>
+                <td>{o.name}<small className="cell-sub">{t(`orgType.${o.type}` as TKey)}</small></td>
+                <td>{planName(t, o.plan)}</td>
+                <td><Pill tone={STATUS_TONE[o.status]}>{t(`status.${o.status}` as TKey)}</Pill></td>
+                <td className="table-time">{formatDate(o.supportAccessUntil!, 'short')} {formatTime(o.supportAccessUntil!)}</td>
+                <td><button className="btn-teal" onClick={() => open(o)} data-testid={`open-support-${o.id}`}>{t('support.open')}</button></td>
+              </tr>
+            )) : <tr><td colSpan={5} className="muted">{orgs.data ? t('support.none') : t('common.loading')}</td></tr>}
+          </tbody>
+        </table>
+      </div>
+      <p className="muted small-print"><ShieldCheck size={13} /> {t('support.consoleNote')}</p>
     </>
   );
 }

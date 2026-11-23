@@ -37,7 +37,7 @@ public class ProviderService {
 
     public record OrganizationSummary(UUID id, String name, String type, String plan, String pendingPlan, String status,
                                       String suspensionReason, LocalDate dueDate, LocalDate graceUntil, boolean cancelAtPeriodEnd,
-                                      OffsetDateTime createdAt, Usage usage) {
+                                      OffsetDateTime createdAt, Usage usage, OffsetDateTime supportAccessUntil) {
     }
 
     private final JdbcClient jdbc;
@@ -45,8 +45,10 @@ public class ProviderService {
     private final StatusMachine machine;
     private final Invoices invoices;
     private final BillingCalendar calendar;
+    private final java.time.Clock clock;
 
-    public ProviderService(JdbcClient jdbc, Platform platform, StatusMachine machine, Invoices invoices, BillingCalendar calendar) {
+    public ProviderService(JdbcClient jdbc, Platform platform, StatusMachine machine, Invoices invoices, BillingCalendar calendar, java.time.Clock clock) {
+        this.clock = clock;
         this.jdbc = jdbc;
         this.platform = platform;
         this.machine = machine;
@@ -61,14 +63,17 @@ public class ProviderService {
                         SELECT o.id, o.name, o.type, o.plan_code, o.pending_plan_code, o.status, o.suspension_reason, o.due_date,
                                s.grace_until, coalesce(s.cancel_at_period_end, false) AS cancel_at_period_end, o.created_at,
                                (SELECT count(*) FROM site x WHERE x.organization_id = o.id AND NOT x.read_only) AS sites,
-                               (SELECT count(*) FROM membership m WHERE m.organization_id = o.id AND m.active AND NOT m.read_only AND m.role <> 'ORG_ADMIN') AS staff
+                               (SELECT count(*) FROM membership m WHERE m.organization_id = o.id AND m.active AND NOT m.read_only AND m.role <> 'ORG_ADMIN') AS staff,
+                               (SELECT max(g.expires_at) FROM support_grant g WHERE g.organization_id = o.id AND g.revoked_at IS NULL AND g.expires_at > :now) AS support_until
                         FROM organization o LEFT JOIN subscription s ON s.organization_id = o.id
                         WHERE s.purged_at IS NULL
                         ORDER BY o.created_at DESC""")
+                .param("now", OffsetDateTime.now(clock))
                 .query((rs, i) -> new OrganizationSummary((UUID) rs.getObject("id"), rs.getString("name"), rs.getString("type"),
                         rs.getString("plan_code"), rs.getString("pending_plan_code"), rs.getString("status"), rs.getString("suspension_reason"),
                         rs.getObject("due_date", LocalDate.class), rs.getObject("grace_until", LocalDate.class), rs.getBoolean("cancel_at_period_end"),
-                        rs.getObject("created_at", OffsetDateTime.class), new Usage(rs.getLong("sites"), rs.getLong("staff"))))
+                        rs.getObject("created_at", OffsetDateTime.class), new Usage(rs.getLong("sites"), rs.getLong("staff")),
+                        rs.getObject("support_until", OffsetDateTime.class)))
                 .list());
     }
 

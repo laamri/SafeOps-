@@ -222,7 +222,8 @@ export type OnboardingInput = { siteName: string; city: string; address: string;
 
 // ---------------------------------------------------------------- platform console
 
-export type PlatformOrg = Organization & { sites: number; staff: number };
+/** supportAccessUntil: the end of the organization's active support grant, null without one. */
+export type PlatformOrg = Organization & { sites: number; staff: number; supportAccessUntil: string | null };
 export type PlatformAuditEntry = AuditEntry & { orgId: string; orgName: string };
 /** A provider event ignored as stale: maybe a real payment, a human checks it. */
 export type PaymentToReview = { eventId: string; organizationId: string; organizationName: string; eventCreatedAt: string; receivedAt: string; paymentId: string | null; amountMinor: number | null; paymentStatus: string | null };

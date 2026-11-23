@@ -4,6 +4,7 @@
  */
 import { ApiError, ERROR_CODES, type ErrorCode } from './api';
 import { accessToken } from './auth';
+import { supportHeader } from './support';
 
 const BASE = import.meta.env.VITE_API_BASE_URL ?? '';
 
@@ -29,6 +30,8 @@ export async function http<T>(method: 'GET' | 'POST' | 'PUT' | 'DELETE', path: s
     const token = await accessToken();
     if (!token) throw new ApiError(401, 'UNAUTHENTICATED');
     headers.Authorization = `Bearer ${token}`;
+    // the provider's support, inside an organization that granted it (organization space only)
+    Object.assign(headers, supportHeader(window.location.pathname));
   }
   let response: Response;
   try {

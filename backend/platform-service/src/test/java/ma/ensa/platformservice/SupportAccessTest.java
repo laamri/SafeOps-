@@ -106,8 +106,14 @@ class SupportAccessTest extends PlatformIntegrationTest {
         String id = JsonPath.read(grants, "$[0].id");
         assertThat(JsonPath.<String>read(grants, "$[0].expiresAt")).startsWith("2026-11-22T"); // 24 hours by default (NOW = 21st 10:00Z)
         mvc.perform(askAsProvider("/api/x")).andExpect(jsonPath("$.organizationId").value(org.id.toString()));
+        // the provider's console shows which organizations it may open, and until when
+        TenantContext boss = new TenantContext(BOSS, "", "", "", "SUPER_ADMIN", List.of(), false);
+        String list = mvc.perform(get("/api/platform/admin/organizations").with(as(boss))).andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<List<String>>read(list, "$[?(@.id == '" + org.id + "')].supportAccessUntil")).singleElement().asString().startsWith("2026-11-22T");
         mvc.perform(post("/api/platform/support-access/" + id + "/revoke").with(as(admin()))).andExpect(jsonPath("$[0].active").value(false));
         mvc.perform(askAsProvider("/api/x")).andExpect(jsonPath("$.organizationId").value(""));
+        list = mvc.perform(get("/api/platform/admin/organizations").with(as(boss))).andReturn().getResponse().getContentAsString();
+        assertThat(JsonPath.<List<Object>>read(list, "$[?(@.id == '" + org.id + "')].supportAccessUntil")).containsExactly((Object) null);
         assertThat(org.count("SELECT count(*) FROM audit_log WHERE organization_id = :org AND code IN ('SUPPORT_ACCESS_GRANTED', 'SUPPORT_ACCESS_REVOKED')")).isEqualTo(2);
     }
 

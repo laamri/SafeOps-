@@ -885,7 +885,7 @@ const orgById = (id: string) => db.orgs.find(o => o.id === id) ?? fail(404, 'NOT
 
 export function organizations(): PlatformOrg[] {
   platformAccess(false);
-  return db.orgs.map(o => ({ ...o, sites: orgSites(o.id).length, staff: orgStaff(o.id).filter(s => s.active).length }));
+  return db.orgs.map(o => ({ ...o, sites: orgSites(o.id).length, staff: orgStaff(o.id).filter(s => s.active).length, supportAccessUntil: null }));
 }
 
 export function platformAudit(): PlatformAuditEntry[] {
