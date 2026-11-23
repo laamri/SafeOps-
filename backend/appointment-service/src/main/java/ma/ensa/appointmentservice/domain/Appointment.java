@@ -59,6 +59,14 @@ public class Appointment {
     @Column(name = "reminder_sent_at")
     private Instant reminderSentAt;
 
+    /** SHA-256 of the token in the customer's management link (public booking only). */
+    @Column(name = "manage_hash", length = 64)
+    private String manageHash;
+
+    /** The public code of the queue it was booked through (public booking only). */
+    @Column(name = "queue_code", length = 32)
+    private String queueCode;
+
     protected Appointment() {
     }
 
@@ -86,6 +94,32 @@ public class Appointment {
 
     public void markReminded(Instant at) {
         this.reminderSentAt = at;
+    }
+
+    public String getManageHash() { return manageHash; }
+    public String getQueueCode() { return queueCode; }
+
+    /** Booked by a customer on the public page: only the hash of the management token is kept. */
+    public void bookedPublicly(String manageHash, String queueCode) {
+        this.manageHash = manageHash;
+        this.queueCode = queueCode;
+    }
+
+    /** The customer cancels from the link: only a BOOKED appointment. */
+    public void cancel() {
+        if (status != AppointmentStatus.BOOKED) {
+            throw new IllegalStateException("only a booked appointment can be cancelled");
+        }
+        status = AppointmentStatus.CANCELLED;
+    }
+
+    /** The customer moves it from the link: a new time, and the reminder will be sent again. */
+    public void moveTo(Instant newStart) {
+        if (status != AppointmentStatus.BOOKED) {
+            throw new IllegalStateException("only a booked appointment can be moved");
+        }
+        this.startsAt = newStart;
+        this.reminderSentAt = null;
     }
 
     /** Only a BOOKED appointment can be closed (served or no-show). */

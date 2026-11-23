@@ -183,6 +183,10 @@ services:
       TIKO_CONTEXT_KEY: ${TIKO_CONTEXT_KEY}
       # the REAL organization status, asked on every ticket / appointment creation
       PLATFORM_SERVICE_URL: http://platform-service:8085
+      # public booking: the queue behind a QR code's public code
+      QUEUE_SERVICE_URL: http://queue-service:8081
+      # the management link in the confirmation e-mail points at the web app
+      PUBLIC_APP_URL: http://localhost:${FRONTEND_PORT}
     tmpfs:
       - /tmp
     read_only: true

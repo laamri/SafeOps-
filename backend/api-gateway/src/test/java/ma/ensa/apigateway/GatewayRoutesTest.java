@@ -50,8 +50,11 @@ class GatewayRoutesTest {
             "/api/appointments/export", "/api/appointments/export/full",
             "/api/platform/audit", "/api/platform/admin/audit", "/api/platform/support-access", "/api/platform/export/full",
             // step 2D: the customer pages
-            "/api/public/tickets/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde/cancel",
-            "/api/public/tickets/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde");
+            "/api/public/tickets/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde", "/api/public/tickets/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde/cancel",
+            "/api/public/booking/k7p2xqmm4h2a/slots", "/api/public/booking/k7p2xqmm4h2a",
+            "/api/public/appointments/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde",
+            "/api/public/appointments/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde/cancel",
+            "/api/public/appointments/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde/move");
 
     private static Map<String, String> uriByRoute;
     private static Map<String, List<String>> patternsByRoute;
@@ -108,7 +111,8 @@ class GatewayRoutesTest {
             publicPaths.add(properties.getProperty("provider.jwt.public-paths[" + i + "]"));
         }
         assertEquals(List.of("/actuator/**", "/auth/keys", "/api/platform/plans", "/api/platform/signup", "/api/platform/signup/**",
-                "/api/platform/webhooks/**", "/api/platform/payments/fake/**", "/api/public/queues/**", "/api/public/tickets/**"), publicPaths);
+                "/api/platform/webhooks/**", "/api/platform/payments/fake/**", "/api/public/queues/**", "/api/public/tickets/**",
+                "/api/public/booking/**", "/api/public/appointments/**"), publicPaths);
     }
 
     @Test
@@ -124,7 +128,7 @@ class GatewayRoutesTest {
 
     @Test
     void routesGoToTheExpectedServices() {
-        assertEquals(Set.of("appointment-service", "platform-service", "queue-tickets", "queue-queues", "queue-site-hours", "queue-public", "queue-stats"),
+        assertEquals(Set.of("appointment-service", "platform-service", "queue-tickets", "queue-queues", "queue-site-hours", "queue-public", "queue-stats", "appointment-public"),
                 uriByRoute.keySet());
         assertTrue(uriByRoute.get("appointment-service").contains("APPOINTMENT_SERVICE_URL"));
         assertTrue(uriByRoute.get("platform-service").contains("PLATFORM_SERVICE_URL"));
@@ -133,6 +137,7 @@ class GatewayRoutesTest {
         assertTrue(uriByRoute.get("queue-site-hours").contains("QUEUE_SERVICE_URL"));
         assertTrue(uriByRoute.get("queue-public").contains("QUEUE_SERVICE_URL"));
         assertTrue(uriByRoute.get("queue-stats").contains("QUEUE_SERVICE_URL"));
+        assertTrue(uriByRoute.get("appointment-public").contains("APPOINTMENT_SERVICE_URL"));
     }
 
     /** Services that do not verify the signed context must not be reachable, nor backend-only paths. */

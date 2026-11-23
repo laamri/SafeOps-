@@ -103,6 +103,10 @@ class AppointmentIsolationTest {
         java.util.Set<String> classified = new java.util.TreeSet<>(CASES.keySet());
         // platform-service only (signed SERVICE caller), see AppointmentStandingTest
         classified.add("POST /internal/organizations/{organizationId}/purge");
+        // customers (no account): the QR code's public code, then the management link's token - see PublicBookingTest
+        classified.addAll(java.util.List.of("GET /api/public/booking/{code}/slots", "POST /api/public/booking/{code}",
+                "GET /api/public/appointments/{token}", "GET /api/public/appointments/{token}/slots",
+                "POST /api/public/appointments/{token}/cancel", "POST /api/public/appointments/{token}/move"));
         assertThat(endpoints()).containsExactlyInAnyOrderElementsOf(classified);
     }
 
