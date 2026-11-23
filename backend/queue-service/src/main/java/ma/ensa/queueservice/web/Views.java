@@ -27,12 +27,27 @@ public final class Views {
      * What a customer sees of a queue (QR code page). "available" is false whenever the queue
      * cannot take tickets for a reason the customer does not need to know (never billing).
      */
-    public record PublicQueueView(String code, boolean available, String queueName, boolean open, long waiting, long estimatedWaitMinutes) {
+    /**
+     * A queue reached by its QR code. state: OPEN, CLOSED or UNAVAILABLE. UNAVAILABLE is one neutral
+     * answer (suspended, cancelled, unpaid, read-only site or a platform that does not answer):
+     * then nothing else is given, not even the queue's name.
+     */
+    public record PublicQueueView(String code, String state, String queueName, Long waiting, Long estimatedWaitMinutes,
+                                  String organizationType, String siteName, String city, String address, String shortName,
+                                  String color, String tint, String opensAt, String closesAt) {
+
+        public static PublicQueueView unavailable(String code) {
+            return new PublicQueueView(code, "UNAVAILABLE", null, null, null, null, null, null, null, null, null, null, null, null);
+        }
     }
 
-    /** What a customer sees of their ticket. readOnly: it can be followed, not changed. */
-    public record PublicTicketView(UUID id, String code, TicketStatus status, String queueName, String counter, long position,
-                                   long estimatedWaitMinutes, Instant createdAt, Instant calledAt, boolean readOnly) {
+    /**
+     * What a customer sees of their ticket (by its tracking token). readOnly: it can be followed,
+     * not cancelled. token: given once, when the ticket is taken; null afterwards.
+     */
+    public record PublicTicketView(String token, String code, TicketStatus status, String queueName, String queueCode, String counter,
+                                   long position, long estimatedWaitMinutes, Instant createdAt, Instant calledAt, boolean readOnly,
+                                   String organizationType, String siteName, String shortName, String color, String tint) {
     }
 
     /** email: optional, for "bientôt votre tour" (sent only when the organization's plan has REMINDERS). */

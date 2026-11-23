@@ -57,4 +57,34 @@ public class InternalStandingController {
             return new Standing(status, site != null, site != null && site.readOnly(), modules);
         });
     }
+
+    /** What a customer may see of a site: no status, plan or billing. 404 for a site of another organization. */
+    public record Card(String organizationType, String siteName, String city, String address, String shortName,
+                       String color, String tint, String opensAt, String closesAt) {
+    }
+
+    @Module(Module.NONE)
+    @GetMapping("/{organizationId}/sites/{siteId}/card")
+    public org.springframework.http.ResponseEntity<Card> card(@PathVariable String organizationId, @PathVariable String siteId) {
+        UUID organization;
+        UUID site;
+        try {
+            organization = UUID.fromString(organizationId);
+            site = UUID.fromString(siteId);
+        } catch (IllegalArgumentException e) {
+            return org.springframework.http.ResponseEntity.notFound().build();
+        }
+        return platform.run(() -> jdbc.sql("""
+                        SELECT o.type, s.name, s.city, s.address, s.short_name, s.color, s.tint, s.opens_at::text, s.closes_at::text
+                        FROM site s JOIN organization o ON o.id = s.organization_id WHERE s.organization_id = ? AND s.id = ?""")
+                .params(organization, site)
+                .query((rs, i) -> new Card(rs.getString(1), rs.getString(2), rs.getString(3), rs.getString(4), rs.getString(5),
+                        rs.getString(6), rs.getString(7), hhmm(rs.getString(8)), hhmm(rs.getString(9))))
+                .optional().map(org.springframework.http.ResponseEntity::ok)
+                .orElseGet(() -> org.springframework.http.ResponseEntity.notFound().build()));
+    }
+
+    private static String hhmm(String time) {
+        return time == null || time.length() < 5 ? time : time.substring(0, 5);
+    }
 }

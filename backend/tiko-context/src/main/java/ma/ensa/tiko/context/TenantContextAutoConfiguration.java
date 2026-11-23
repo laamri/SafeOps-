@@ -100,6 +100,22 @@ public class TenantContextAutoConfiguration {
         return new HttpOrganizationEmails(signer, platformUrl, serviceName);
     }
 
+    /** What a customer may see of a site (public pages), asked from platform-service. */
+    @Bean
+    @ConditionalOnProperty(name = "tiko.platform.url")
+    @ConditionalOnMissingBean(PublicSiteCard.Source.class)
+    PublicSiteCard.Source publicSiteCards(ContextSigner signer, @Value("${tiko.platform.url}") String platformUrl,
+                                          @Value("${spring.application.name:service}") String serviceName) {
+        return new HttpPublicSiteCards(signer, platformUrl, serviceName);
+    }
+
+    /** Rate limits of the public endpoints (in memory, per instance). */
+    @Bean
+    @ConditionalOnMissingBean
+    RateLimiter publicRateLimiter() {
+        return new RateLimiter(java.time.Clock.systemUTC());
+    }
+
     /** The shared module check on every endpoint annotated with {@link Module}. */
     @Bean
     @ConditionalOnClass(name = "org.springframework.web.servlet.DispatcherServlet")

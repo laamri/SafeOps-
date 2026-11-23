@@ -48,7 +48,10 @@ class GatewayRoutesTest {
             "/api/stats", "/api/stats/full", "/api/export/full", "/api/tickets/export",
             "/api/tickets/ce9b27c9-52c0-4dd1-9ae3-f62f34f8e98f/transfer",
             "/api/appointments/export", "/api/appointments/export/full",
-            "/api/platform/audit", "/api/platform/admin/audit", "/api/platform/support-access", "/api/platform/export/full");
+            "/api/platform/audit", "/api/platform/admin/audit", "/api/platform/support-access", "/api/platform/export/full",
+            // step 2D: the customer pages
+            "/api/public/tickets/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde/cancel",
+            "/api/public/tickets/AbCdEfGhIjKlMnOpQrStUvWxYz0123456789-_abcde");
 
     private static Map<String, String> uriByRoute;
     private static Map<String, List<String>> patternsByRoute;

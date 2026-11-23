@@ -183,8 +183,14 @@ public class QueueService {
         return sites.findById(siteId).orElseThrow(() -> new TenantAccessException(403, "FORBIDDEN"));
     }
 
+    /** The queue row locked FOR UPDATE, read again (this transaction may hold an older copy of it). */
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
     private ServiceQueue lockedQueue(Long id) {
-        return queues.findByIdForUpdate(id).orElseThrow(QueueService::notFound);
+        ServiceQueue queue = queues.findByIdForUpdate(id).orElseThrow(QueueService::notFound);
+        entityManager.refresh(queue);
+        return queue;
     }
 
     private static ResponseStatusException notFound() {

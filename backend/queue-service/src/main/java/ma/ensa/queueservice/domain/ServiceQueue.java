@@ -61,7 +61,8 @@ public class ServiceQueue {
     private static final char[] ALPHABET = "abcdefghjkmnpqrstuvwxyz23456789".toCharArray();
 
     static String newPublicCode() {
-        char[] code = new char[12];
+        // 20 characters of a 31-letter alphabet: about 99 bits from a CSPRNG, readable on a printed sheet
+        char[] code = new char[20];
         for (int i = 0; i < code.length; i++) {
             code[i] = ALPHABET[RANDOM.nextInt(ALPHABET.length)];
         }

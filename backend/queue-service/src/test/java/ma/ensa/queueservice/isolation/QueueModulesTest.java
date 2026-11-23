@@ -86,8 +86,14 @@ class QueueModulesTest {
 
     String take(String name, String email) throws Exception {
         String body = "{\"name\":\"" + name + "\"" + (email == null ? "" : ",\"email\":\"" + email + "\"") + "}";
-        return JsonPath.read(mvc.perform(post("/api/public/queues/qr-accueil/tickets").contentType(MediaType.APPLICATION_JSON).content(body))
-                .andReturn().getResponse().getContentAsString(), "$.id");
+        String code = JsonPath.read(mvc.perform(post("/api/public/queues/qr-accueil/tickets").contentType(MediaType.APPLICATION_JSON).content(body))
+                .andReturn().getResponse().getContentAsString(), "$.code");
+        // the customer holds a tracking token; staff act on the ticket's id
+        try (Connection c = QueueTestDatabase.superuser(URL); Statement s = c.createStatement();
+             java.sql.ResultSet rs = s.executeQuery("SELECT id FROM ticket WHERE code = '" + code + "' AND queue_id = 1")) {
+            rs.next();
+            return rs.getString(1);
+        }
     }
 
     static void assertLocked(MvcResult result) throws Exception {

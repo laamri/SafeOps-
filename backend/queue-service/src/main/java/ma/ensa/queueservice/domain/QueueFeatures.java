@@ -68,6 +68,9 @@ public class QueueFeatures {
 
     // ---------------------------------------------------------------- transfer (TICKET_TRANSFER)
 
+    @jakarta.persistence.PersistenceContext
+    private jakarta.persistence.EntityManager entityManager;
+
     public CounterView transfer(UUID ticketId, Long toQueueId) {
         TenantContextHolder.require().requireRole(AGENT, MANAGER, ORG_ADMIN);
         Ticket ticket = tickets.findById(ticketId).orElseThrow(QueueFeatures::notFound);
@@ -77,6 +80,7 @@ public class QueueFeatures {
         }
         // the target must be visible to the caller (row-level security: their organization and sites)
         ServiceQueue target = queues.findByIdForUpdate(toQueueId).orElseThrow(QueueFeatures::notFound);
+        entityManager.refresh(target); // locked now: read the current numbering
         if (!target.isOpen()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "QUEUE_CLOSED");
         }

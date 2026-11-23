@@ -56,9 +56,21 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final CallerContextResolver contexts;
     private final ContextSigner signer;
     private final List<PathPattern> publicPaths;
+    private final ClientAddress clients;
+
+    /** Private networks and loopback: the web front's nginx or an ingress in front of this gateway. */
+    static final String DEFAULT_TRUSTED_PROXIES = "10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,127.0.0.1/32,::1/128";
 
     public JwtAuthenticationFilter(TokenAuthenticator authenticator, CallerContextResolver contexts, ContextSigner signer,
                                    JwtProperties properties) {
+        this(authenticator, contexts, signer, properties, List.of(DEFAULT_TRUSTED_PROXIES.split(",")));
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired
+    public JwtAuthenticationFilter(TokenAuthenticator authenticator, CallerContextResolver contexts, ContextSigner signer,
+                                   JwtProperties properties,
+                                   @org.springframework.beans.factory.annotation.Value("${gateway.trusted-proxies:" + DEFAULT_TRUSTED_PROXIES + "}") List<String> trustedProxies) {
+        this.clients = new ClientAddress(trustedProxies);
         this.authenticator = authenticator;
         this.contexts = contexts;
         this.signer = signer;
@@ -72,8 +84,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                                     FilterChain chain) throws ServletException, IOException {
 
         if (isPublic(request)) {
-            // still wrapped: a public path must not be a way to smuggle in X-Auth-* headers
-            chain.doFilter(new AuthenticatedRequest(request, Map.of()), response);
+            // still wrapped: a public path must not be a way to smuggle in X-Auth-* headers. The only
+            // one added is the client's IP as this gateway sees it (rate limits of the public pages)
+            chain.doFilter(new AuthenticatedRequest(request, Map.of(ma.ensa.tiko.context.ContextHeaders.CLIENT_IP, clients.of(request))), response);
             return;
         }
 

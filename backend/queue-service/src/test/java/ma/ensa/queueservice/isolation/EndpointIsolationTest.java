@@ -125,13 +125,14 @@ class EndpointIsolationTest {
     // ---------------------------------------------------------------- the tests
 
     /**
-     * Customers (no account): the QR code's queue code and the ticket id are the only keys; no
-     * organization or site id is ever sent. Covered by PublicQueueTest (real status, read-only).
+     * Customers (no account): the QR code's queue code and the ticket's tracking token are the only
+     * keys; no organization or site id is ever sent. Covered by PublicQueueTest and PublicFlowTest.
      */
     static final java.util.Set<String> PUBLIC = java.util.Set.of("GET /api/public/queues/{code}", "POST /api/public/queues/{code}/tickets",
-            "GET /api/public/tickets/{id}", "POST /api/public/tickets/{id}/cancel");
+            "GET /api/public/tickets/{token}", "POST /api/public/tickets/{token}/cancel");
     /** platform-service only (signed SERVICE caller), see PublicQueueTest. */
-    static final java.util.Set<String> SERVICE = java.util.Set.of("POST /internal/organizations/{organizationId}/purge");
+    static final java.util.Set<String> SERVICE = java.util.Set.of("POST /internal/organizations/{organizationId}/purge",
+            "GET /internal/public-queues/{code}");
 
     @Test
     void everyEndpointHasAnAttackCase() {

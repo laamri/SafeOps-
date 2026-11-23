@@ -43,6 +43,10 @@ public class Ticket {
     private TicketStatus status;
 
     private String customerEmail;
+    /** SHA-256 of the token the customer follows the ticket with (null for tickets made before 2D). */
+    private String trackingHash;
+    /** SHA-256 of the customer's device id (or of its IP): caps the active tickets of one device. */
+    private String deviceHash;
     private boolean soonNotified;
     private Long transferredFrom;
 
@@ -133,6 +137,14 @@ public class Ticket {
     public Instant getCalledAt() { return calledAt; }
     public Instant getClosedAt() { return closedAt; }
     public String getCustomerEmail() { return customerEmail; }
+    public String getTrackingHash() { return trackingHash; }
+    public String getDeviceHash() { return deviceHash; }
+
+    /** Set once, when a customer takes the ticket: only the hashes are stored. */
+    public void setPublicKeys(String trackingHash, String deviceHash) {
+        this.trackingHash = trackingHash;
+        this.deviceHash = deviceHash;
+    }
     public boolean isSoonNotified() { return soonNotified; }
     public Long getTransferredFrom() { return transferredFrom; }
 }

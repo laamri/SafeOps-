@@ -17,6 +17,19 @@ public final class ContextHeaders {
     public static final String TIMESTAMP = "X-Auth-Timestamp";
     public static final String SIGNATURE = "X-Auth-Signature";
 
+    /**
+     * The client's IP address as the gateway saw it (public paths only, for rate limits). Not part
+     * of the signed context: it is in the X-Auth-* family so that the gateway removes any value a
+     * client sends, and the services are reachable through the gateway only.
+     */
+    public static final String CLIENT_IP = "X-Auth-Client-Ip";
+
+    /** The client IP the gateway set, or the direct peer when there is none (tests, a direct call). */
+    public static String clientIp(jakarta.servlet.http.HttpServletRequest request) {
+        String ip = request.getHeader(CLIENT_IP);
+        return ip == null || ip.isBlank() ? String.valueOf(request.getRemoteAddr()) : ip.trim();
+    }
+
     /** Every name in the X-Auth-* family is reserved: the gateway strips all of them from clients. */
     public static final String PREFIX = "x-auth-";
 

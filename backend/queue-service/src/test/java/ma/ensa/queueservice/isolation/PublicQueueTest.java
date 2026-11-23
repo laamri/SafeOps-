@@ -108,19 +108,19 @@ class PublicQueueTest {
         assertThat(JsonPath.<String>read(taken.getResponse().getContentAsString(), "$.code")).isEqualTo("A-001");
         FakeStanding.STATUS.put("org-a", "PAST_DUE"); // a late payment keeps full access
         assertThat(take("qr-org-a").getResponse().getStatus()).isEqualTo(201);
-        assertThat(mvc.perform(get("/api/public/queues/qr-org-a")).andReturn().getResponse().getContentAsString()).contains("\"available\":true");
+        assertThat(mvc.perform(get("/api/public/queues/qr-org-a")).andReturn().getResponse().getContentAsString()).contains("\"state\":\"OPEN\"");
     }
 
     @Test
     void aSuspendedOrganizationTakesNoTicketAndTheCustomerIsNotToldWhy() throws Exception {
-        String id = JsonPath.read(take("qr-org-a").getResponse().getContentAsString(), "$.id");
+        String id = JsonPath.read(take("qr-org-a").getResponse().getContentAsString(), "$.token");
         for (String status : List.of("SUSPENDED", "CANCELLED", "PENDING_PAYMENT")) {
             FakeStanding.STATUS.put("org-a", status);
             MvcResult refused = take("qr-org-a");
             assertThat(refused.getResponse().getStatus()).as(status).isEqualTo(503);
             assertNeutral(refused);
             assertThat(mvc.perform(get("/api/public/queues/qr-org-a")).andReturn().getResponse().getContentAsString())
-                    .contains("\"available\":false").contains("\"open\":false").doesNotContain(status);
+                    .contains("\"state\":\"UNAVAILABLE\"").doesNotContain("Accueil").doesNotContain("Site ").doesNotContain(status);
             // the existing ticket can be followed, not changed
             String ticket = mvc.perform(get("/api/public/tickets/" + id)).andReturn().getResponse().getContentAsString();
             assertThat(ticket).contains("\"readOnly\":true").contains("\"status\":\"WAITING\"");
@@ -129,6 +129,39 @@ class PublicQueueTest {
         assertThat(tickets("org-a")).isEqualTo(1);
         // the other organization is not affected
         assertThat(take("qr-org-b").getResponse().getStatus()).isEqualTo(201);
+    }
+
+    /** The number comes from the queue row locked for update: no two customers get the same one. */
+    @Test
+    void customersTakingTicketsAtTheSameMomentGetDifferentNumbers() throws Exception {
+        int customers = 24;
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(customers);
+        java.util.concurrent.CountDownLatch start = new java.util.concurrent.CountDownLatch(1);
+        List<java.util.concurrent.Future<MvcResult>> taken = new java.util.ArrayList<>();
+        for (int i = 0; i < customers; i++) {
+            String device = "phone-" + i;
+            taken.add(pool.submit(() -> {
+                start.await();
+                return mvc.perform(post("/api/public/queues/qr-org-a/tickets").contentType(MediaType.APPLICATION_JSON).content("{}")
+                        .header("X-Tiko-Device", device).header(ma.ensa.tiko.context.ContextHeaders.CLIENT_IP, "10.9.0." + device.length())).andReturn();
+            }));
+        }
+        start.countDown();
+        java.util.Set<String> codes = new java.util.HashSet<>();
+        for (java.util.concurrent.Future<MvcResult> f : taken) {
+            MvcResult result = f.get(60, java.util.concurrent.TimeUnit.SECONDS);
+            assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(201);
+            codes.add(JsonPath.read(result.getResponse().getContentAsString(), "$.code"));
+        }
+        pool.shutdown();
+        assertThat(codes).hasSize(customers);
+        try (Connection c = QueueTestDatabase.superuser(URL); Statement s = c.createStatement();
+             ResultSet rs = s.executeQuery("SELECT count(DISTINCT number), max(number), (SELECT last_number FROM service_queue WHERE organization_id = 'org-a') FROM ticket WHERE organization_id = 'org-a'")) {
+            rs.next();
+            assertThat(rs.getInt(1)).isEqualTo(customers);
+            assertThat(rs.getInt(2)).isEqualTo(customers);
+            assertThat(rs.getInt(3)).isEqualTo(customers);
+        }
     }
 
     @Test

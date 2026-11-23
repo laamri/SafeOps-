@@ -103,8 +103,22 @@ class GatewayContextFilterTest {
     void aPublicPathForwardsNoContextAtAll() throws Exception {
         Forwarded forwarded = call("POST", "/api/platform/signup", null);
         assertThat(forwarded.downstream()).isNotNull();
+        // no caller context: the only X-Auth-* header is the client's IP as the gateway saw it (rate limits)
         assertThat(java.util.Collections.list(forwarded.downstream().getHeaderNames()))
-                .noneMatch(name -> name.toLowerCase().startsWith("x-auth-"));
+                .filteredOn(name -> name.toLowerCase().startsWith("x-auth-"))
+                .containsExactly(ma.ensa.tiko.context.ContextHeaders.CLIENT_IP);
+        assertThat(forwarded.downstream().getHeader("X-Auth-Subject")).isNull();
+    }
+
+    @Test
+    void aClientCannotChooseTheIpThePublicPagesAreLimitedBy() throws Exception {
+        org.springframework.mock.web.MockHttpServletRequest request = new org.springframework.mock.web.MockHttpServletRequest("POST", "/api/platform/signup");
+        request.setRemoteAddr("203.0.113.9");
+        request.addHeader("X-Auth-Client-Ip", "1.1.1.1");
+        request.addHeader("X-Forwarded-For", "2.2.2.2");
+        java.util.concurrent.atomic.AtomicReference<jakarta.servlet.http.HttpServletRequest> seen = new java.util.concurrent.atomic.AtomicReference<>();
+        filter().doFilter(request, new org.springframework.mock.web.MockHttpServletResponse(), (req, res) -> seen.set((jakarta.servlet.http.HttpServletRequest) req));
+        assertThat(seen.get().getHeader("X-Auth-Client-Ip")).isEqualTo("203.0.113.9");
     }
 
     @Test
