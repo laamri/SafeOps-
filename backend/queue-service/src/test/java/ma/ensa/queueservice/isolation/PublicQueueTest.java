@@ -214,6 +214,10 @@ class PublicQueueTest {
         take("qr-org-b");
         relay.drain();
         bus.reset();
+        // a published customer e-mail request of each organization is still in the outbox (kept a day)
+        try (Connection c = QueueTestDatabase.superuser(URL); Statement s = c.createStatement()) {
+            s.execute("INSERT INTO event_outbox (id, type, version, organization_id, occurred_at, payload, created_at, published_at, attempts) VALUES (gen_random_uuid(), 'EmailRequested', 2, 'org-a', now(), '{\"recipient\":\"client@a.test\"}', now(), now(), 1), (gen_random_uuid(), 'EmailRequested', 2, 'org-b', now(), '{\"recipient\":\"client@b.test\"}', now(), now(), 1)");
+        }
         ma.ensa.tiko.messaging.EventEnvelope request = ma.ensa.tiko.messaging.EventEnvelope.of(
                 ma.ensa.tiko.messaging.EventTypes.ORGANIZATION_PURGE_REQUESTED, 1, "org-a", java.util.Map.of(), Clock.systemUTC());
         bus.publish(request);
@@ -229,6 +233,13 @@ class PublicQueueTest {
         // the old HTTP path is gone
         assertThat(mvc.perform(post("/internal/organizations/org-a/purge").with(signedAs(TenantContext.service("platform-service"))))
                 .andReturn().getResponse().getStatus()).isEqualTo(404);
+        // the organization's published events are gone from the outbox, the other organization's stay
+        try (Connection c = QueueTestDatabase.superuser(URL); Statement s = c.createStatement();
+             ResultSet rs = s.executeQuery("SELECT count(*) FILTER (WHERE organization_id = 'org-a' AND type <> 'OrganizationPurged'), count(*) FILTER (WHERE organization_id = 'org-b') FROM event_outbox WHERE published_at IS NOT NULL")) {
+            rs.next();
+            assertThat(rs.getLong(1)).as("org-a's published events purged (its purge confirmation remains)").isZero();
+            assertThat(rs.getLong(2)).as("org-b's untouched").isEqualTo(1);
+        }
     }
 
     /** Phase 3: a ticket never waits for the broker; the events it causes wait in the outbox. */
