@@ -24,6 +24,7 @@ ne mettez à jour que les fichiers concernés :
 | [15-vue-d-ensemble](15-vue-d-ensemble.md) | les fichiers 01 à 14 |
 
 Les écarts entre le code et les autres documents sont dans [DISCREPANCIES.md](DISCREPANCIES.md).
+La répartition de la partie dev entre les 5 membres de l'équipe est dans [REPARTITION.md](REPARTITION.md).
 
 ## Le projet en un paragraphe
 
