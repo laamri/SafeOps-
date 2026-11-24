@@ -64,9 +64,9 @@ purge, then the membership delete failed on a foreign key; nor could the purge d
 outbox rows). Fixed by migrations platform V10, queue V8, appointment V7; covered by `PurgeTest`
 (platform) and the purge tests of `PublicQueueTest` and `AppointmentStandingTest`.
 
-## Open point
+## Decision: staff e-mails stay in the audit log
 
-The audit log keeps the e-mail addresses of the organization's staff after the purge. That is
-staff data, not customer data, and an audit trail usually must name who acted; if it must not
-outlive the purge, the purge can replace `actor` by a pseudonym (e.g. `membre-1`) in that
-organization's lines. Not done: it is a retention decision.
+The audit log keeps the e-mail addresses of the organization's staff after the purge (the `actor`
+of each line). That is staff data, not customer data, and the audit trail must name who acted, so
+it is kept on purpose (decided 2026-11-24). If that changes, the purge can replace `actor` by a
+pseudonym (e.g. `membre-1`) in that organization's lines.
