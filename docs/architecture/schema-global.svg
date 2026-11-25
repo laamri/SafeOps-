@@ -1,0 +1,217 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1400" height="960" viewBox="0 0 1400 960" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#374151"/>
+    </marker>
+    <marker id="ao" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#c2410c"/>
+    </marker>
+    <style>
+      .t { font-size: 15px; font-weight: 700; fill: #111827; }
+      .s { font-size: 12.5px; fill: #374151; }
+      .xs { font-size: 11px; fill: #4b5563; }
+      .h { font-size: 11px; font-weight: 700; fill: #6b7280; letter-spacing: 1.5px; }
+      .l { stroke: #374151; stroke-width: 1.8; fill: none; marker-end: url(#a); }
+      .d { stroke: #c2410c; stroke-width: 1.8; fill: none; stroke-dasharray: 7 5; marker-end: url(#ao); }
+      .lab { font-size: 11px; fill: #374151; }
+      .labo { font-size: 11px; fill: #c2410c; }
+    </style>
+  </defs>
+
+  <rect width="1400" height="960" fill="#ffffff"/>
+
+  <!-- title -->
+  <text x="30" y="44" font-size="26" font-weight="700" fill="#111827">Tiko · schéma de conception global</text>
+  <text x="30" y="70" class="s">SaaS B2B multi-tenant pour files d'attente, tickets et rendez-vous · 3 niveaux : fournisseur → organisations → clients finaux</text>
+
+  <!-- column headers -->
+  <text x="30" y="94" class="h">UTILISATEURS</text>
+  <text x="290" y="94" class="h">ENTRÉE WEB</text>
+  <text x="540" y="94" class="h">IDENTITÉ ET PASSERELLE</text>
+  <text x="840" y="94" class="h">SERVICES MÉTIER (SPRING BOOT)</text>
+  <text x="1160" y="94" class="h">EXTERNES ET DONNÉES</text>
+
+  <!-- actors -->
+  <rect x="30" y="130" width="200" height="90" rx="30" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+  <text x="130" y="160" class="t" text-anchor="middle">Fournisseur</text>
+  <text x="130" y="180" class="s" text-anchor="middle">SUPER_ADMIN · SUPPORT</text>
+  <text x="130" y="198" class="xs" text-anchor="middle">console /platform</text>
+
+  <rect x="30" y="280" width="200" height="90" rx="30" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+  <text x="130" y="310" class="t" text-anchor="middle">Organisation (tenant)</text>
+  <text x="130" y="330" class="s" text-anchor="middle">ORG_ADMIN · MANAGER · AGENT</text>
+  <text x="130" y="348" class="xs" text-anchor="middle">espace /app, par site</text>
+
+  <rect x="30" y="430" width="200" height="90" rx="30" fill="#fef3c7" stroke="#b45309" stroke-width="1.5"/>
+  <text x="130" y="460" class="t" text-anchor="middle">Client final</text>
+  <text x="130" y="480" class="s" text-anchor="middle">sans compte · jeton haché</text>
+  <text x="130" y="498" class="xs" text-anchor="middle">QR code /q · ticket /t · /rdv</text>
+
+  <!-- frontend -->
+  <rect x="290" y="270" width="180" height="110" rx="8" fill="#dbeafe" stroke="#1d4ed8" stroke-width="1.5"/>
+  <text x="380" y="305" class="t" text-anchor="middle">frontend</text>
+  <text x="380" y="325" class="s" text-anchor="middle">React + nginx</text>
+  <text x="380" y="343" class="xs" text-anchor="middle">proxy /api → passerelle</text>
+
+  <path class="l" d="M230,175 L290,295"/>
+  <path class="l" d="M230,325 L290,325"/>
+  <path class="l" d="M230,475 L290,355"/>
+
+  <!-- keycloak -->
+  <rect x="540" y="130" width="220" height="80" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+  <text x="650" y="158" class="t" text-anchor="middle">Keycloak</text>
+  <text x="650" y="177" class="s" text-anchor="middle">realm tiko · dit QUI est l'utilisateur</text>
+  <text x="650" y="195" class="xs" text-anchor="middle">aucun rôle, aucun groupe</text>
+  <path class="l" d="M400,270 L540,185"/>
+  <text x="408" y="222" class="lab">connexion PKCE</text>
+
+  <!-- gateway -->
+  <rect x="540" y="260" width="220" height="150" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="2.5"/>
+  <text x="650" y="286" class="t" text-anchor="middle">api-gateway</text>
+  <text x="556" y="310" class="s">1. vérifie le JWT (RS256)</text>
+  <text x="556" y="330" class="s">2. supprime les X-Auth-* reçus</text>
+  <text x="556" y="350" class="s">3. lit le contexte en base</text>
+  <text x="556" y="370" class="s">4. le signe (HMAC, 30 s)</text>
+  <text x="556" y="394" class="xs">organisation · rôle · sites · modules</text>
+  <path class="l" d="M470,325 L540,325"/>
+  <text x="482" y="317" class="lab">/api/**</text>
+  <path class="l" d="M650,260 L650,210"/>
+  <text x="658" y="240" class="lab">clés JWKS</text>
+
+  <!-- public paths -->
+  <rect x="540" y="440" width="220" height="100" rx="8" fill="#ffffff" stroke="#9ca3af" stroke-width="1.2"/>
+  <text x="556" y="462" class="s" font-weight="700">Chemins publics, sans jeton</text>
+  <text x="556" y="482" class="xs">/api/public/** (clients finaux)</text>
+  <text x="556" y="499" class="xs">/api/platform/signup, /plans</text>
+  <text x="556" y="516" class="xs">/api/platform/webhooks/** (signés)</text>
+  <text x="556" y="532" class="xs">le contexte X-Auth-* y est toujours vide</text>
+
+  <!-- shared libraries -->
+  <rect x="290" y="470" width="200" height="66" rx="4" fill="#f3e8ff" stroke="#7e22ce" stroke-width="1.5"/>
+  <rect x="296" y="476" width="188" height="54" rx="2" fill="none" stroke="#7e22ce" stroke-width="0.8"/>
+  <text x="390" y="497" class="t" text-anchor="middle">tiko-context</text>
+  <text x="390" y="516" class="xs" text-anchor="middle">signature, filtre, RLS, modules</text>
+  <rect x="290" y="556" width="200" height="66" rx="4" fill="#f3e8ff" stroke="#7e22ce" stroke-width="1.5"/>
+  <rect x="296" y="562" width="188" height="54" rx="2" fill="none" stroke="#7e22ce" stroke-width="0.8"/>
+  <text x="390" y="583" class="t" text-anchor="middle">tiko-messaging</text>
+  <text x="390" y="602" class="xs" text-anchor="middle">outbox, relais, idempotence</text>
+  <text x="290" y="642" class="xs">bibliothèques Maven incluses dans chaque service</text>
+
+  <!-- services group -->
+  <rect x="825" y="120" width="300" height="452" rx="12" fill="#f0fdf4" stroke="#86efac" stroke-width="1.2" stroke-dasharray="4 4"/>
+
+  <rect x="840" y="130" width="270" height="140" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+  <text x="975" y="156" class="t" text-anchor="middle">platform-service</text>
+  <text x="856" y="180" class="s">organisations · membres · sites · plans</text>
+  <text x="856" y="199" class="s">statut : StatusMachine + DailyJob</text>
+  <text x="856" y="218" class="s">facturation · paiement · webhook</text>
+  <text x="856" y="237" class="s">e-mails · audit · support · purge</text>
+  <text x="856" y="257" class="xs">/internal/context · /internal/.../standing</text>
+
+  <rect x="840" y="320" width="220" height="100" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+  <text x="950" y="348" class="t" text-anchor="middle">queue-service</text>
+  <text x="950" y="370" class="s" text-anchor="middle">files · tickets · guichet</text>
+  <text x="950" y="389" class="s" text-anchor="middle">QR code · transfert · stats</text>
+
+  <rect x="840" y="460" width="270" height="100" rx="8" fill="#dcfce7" stroke="#15803d" stroke-width="1.5"/>
+  <text x="975" y="488" class="t" text-anchor="middle">appointment-service</text>
+  <text x="975" y="510" class="s" text-anchor="middle">rendez-vous · réservation publique</text>
+  <text x="975" y="529" class="s" text-anchor="middle">rappels (module REMINDERS)</text>
+
+  <!-- gateway to services -->
+  <path class="l" d="M760,318 L840,215"/>
+  <path class="l" d="M760,345 L840,370"/>
+  <path class="l" d="M760,375 L840,500"/>
+
+  <!-- service to service (sync) -->
+  <path class="l" d="M1000,320 L1000,270"/>
+  <text x="1006" y="300" class="lab">statut réel</text>
+  <path class="l" d="M950,460 L950,420"/>
+  <text x="956" y="445" class="lab">code public</text>
+  <path class="l" d="M1085,460 L1085,270"/>
+  <text x="1068" y="452" class="lab" text-anchor="end">statut réel</text>
+
+  <!-- externals -->
+  <rect x="1160" y="130" width="225" height="62" rx="8" fill="#ffffff" stroke="#6b7280" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="1272" y="155" class="t" text-anchor="middle">Stripe (mode TEST)</text>
+  <text x="1272" y="175" class="xs" text-anchor="middle">ou FakePaymentProvider par défaut</text>
+  <rect x="1160" y="205" width="225" height="55" rx="8" fill="#ffffff" stroke="#6b7280" stroke-width="1.5" stroke-dasharray="6 4"/>
+  <text x="1272" y="228" class="t" text-anchor="middle">Serveur SMTP</text>
+  <text x="1272" y="247" class="xs" text-anchor="middle">simulé par défaut (mode fake)</text>
+
+  <path class="l" d="M1110,150 L1160,150"/>
+  <text x="1114" y="144" class="lab">checkout</text>
+  <path class="d" d="M1110,232 L1160,232"/>
+  <!-- webhook back to the gateway -->
+  <path class="l" d="M1272,130 L1272,118 L775,118 L775,292 L762,292"/>
+  <text x="1262" y="112" class="lab" text-anchor="end">webhook signé : seul moyen de passer ACTIVE</text>
+
+  <!-- postgres -->
+  <rect x="1160" y="285" width="225" height="290" rx="12" fill="#f9fafb" stroke="#9ca3af" stroke-width="1.2"/>
+  <text x="1272" y="305" class="t" text-anchor="middle">PostgreSQL 17</text>
+  <text x="1272" y="322" class="xs" text-anchor="middle">une base par service · row-level security</text>
+
+  <g fill="#f3f4f6" stroke="#374151" stroke-width="1.5">
+    <path d="M1187,342 v40 a85,9 0 0 0 170,0 v-40"/>
+    <ellipse cx="1272" cy="342" rx="85" ry="9"/>
+    <path d="M1187,412 v40 a85,9 0 0 0 170,0 v-40"/>
+    <ellipse cx="1272" cy="412" rx="85" ry="9"/>
+    <path d="M1187,482 v40 a85,9 0 0 0 170,0 v-40"/>
+    <ellipse cx="1272" cy="482" rx="85" ry="9"/>
+  </g>
+  <text x="1272" y="372" class="s" text-anchor="middle">base platform</text>
+  <text x="1272" y="442" class="s" text-anchor="middle">base tiko (files)</text>
+  <text x="1272" y="512" class="s" text-anchor="middle">base appointments</text>
+  <text x="1272" y="552" class="xs" text-anchor="middle">filtre : organization_id + site_id</text>
+  <text x="1272" y="567" class="xs" text-anchor="middle">+ event_outbox, processed_event</text>
+
+  <path class="l" d="M1110,262 L1187,350"/>
+  <path class="l" d="M1060,400 L1187,422"/>
+  <path class="l" d="M1110,510 L1187,500"/>
+
+  <!-- rabbitmq -->
+  <path d="M860,610 H1090 L1110,652 L1090,694 H860 L840,652 Z" fill="#ffedd5" stroke="#c2410c" stroke-width="1.5"/>
+  <text x="975" y="636" class="t" text-anchor="middle">RabbitMQ</text>
+  <text x="975" y="656" class="s" text-anchor="middle">exchange tiko.events · retry · DLQ</text>
+  <text x="975" y="675" class="xs" text-anchor="middle">e-mails · purge · audit · comptabilité</text>
+  <path class="d" d="M975,572 L975,608" marker-start="url(#ao)"/>
+  <text x="985" y="594" class="labo">outbox : publie et consomme</text>
+  <text x="1130" y="640" class="xs">au moins une fois,</text>
+  <text x="1130" y="655" class="xs">consommateurs idempotents,</text>
+  <text x="1130" y="670" class="xs">5 essais puis file .dlq</text>
+
+  <!-- bottom: security layers -->
+  <rect x="30" y="725" width="760" height="205" rx="12" fill="#f9fafb" stroke="#e5e7eb"/>
+  <text x="50" y="752" class="t">Sécurité en couches (une requête traverse tout)</text>
+  <g class="s">
+    <text x="50" y="780">1. Réseau : seuls frontend, passerelle et Keycloak sont publiés (127.0.0.1)</text>
+    <text x="50" y="802">2. JWT vérifié par api-gateway (clés JWKS, audience tiko-api)</text>
+    <text x="50" y="824">3. Contexte signé HMAC : en-têtes forgés refusés en 401</text>
+    <text x="50" y="846">4. TenantContextFilter : écritures refusées si suspendu, en lecture seule ou SUPPORT</text>
+    <text x="50" y="868">5. Modules du plan (403 MODULE_LOCKED) et rôles (403 FORBIDDEN)</text>
+    <text x="50" y="890">6. Row-level security PostgreSQL : jamais la ligne d'une autre organisation</text>
+    <text x="50" y="912">7. Public : jetons hachés SHA-256, rate limits, réponse neutre UNAVAILABLE</text>
+  </g>
+
+  <!-- bottom: legend and lifecycle -->
+  <rect x="810" y="725" width="575" height="205" rx="12" fill="#f9fafb" stroke="#e5e7eb"/>
+  <text x="830" y="752" class="t">Légende</text>
+  <rect x="830" y="766" width="34" height="18" rx="9" fill="#fef3c7" stroke="#b45309"/>
+  <text x="872" y="780" class="xs">acteur</text>
+  <rect x="930" y="766" width="34" height="18" rx="3" fill="#dbeafe" stroke="#1d4ed8"/>
+  <text x="972" y="780" class="xs">interface</text>
+  <rect x="1040" y="766" width="34" height="18" rx="3" fill="#dcfce7" stroke="#15803d"/>
+  <text x="1082" y="780" class="xs">service</text>
+  <rect x="1140" y="766" width="34" height="18" rx="3" fill="#f3e8ff" stroke="#7e22ce"/>
+  <text x="1182" y="780" class="xs">bibliothèque</text>
+  <rect x="1270" y="766" width="34" height="18" rx="3" fill="#ffffff" stroke="#6b7280" stroke-dasharray="4 3"/>
+  <text x="1312" y="780" class="xs">externe</text>
+  <path class="l" d="M830,806 L890,806"/>
+  <text x="900" y="810" class="xs">synchrone (REST) : l'utilisateur attend la réponse</text>
+  <path class="d" d="M830,830 L890,830"/>
+  <text x="900" y="834" class="xs">asynchrone (RabbitMQ) : traité plus tard, ne bloque personne</text>
+
+  <text x="830" y="866" class="t">Statut d'une organisation (StatusMachine)</text>
+  <text x="830" y="890" class="s">PENDING_PAYMENT → ACTIVE → PAST_DUE (D) → SUSPENDED (D+3)</text>
+  <text x="830" y="910" class="s">résiliation → CANCELLED → purge après 90 jours</text>
+</svg>

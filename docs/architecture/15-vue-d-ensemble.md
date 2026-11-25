@@ -42,6 +42,10 @@ flowchart LR
     classDef externe fill:#ffffff,stroke:#6b7280,stroke-dasharray:5 5,color:#111
 ```
 
+Version détaillée pour la présentation, avec les couches de sécurité et la légende :
+
+![Schéma de conception global de Tiko](schema-global.svg)
+
 ## Comment le lire
 
 - De gauche à droite : les trois niveaux d'utilisateurs, une seule entrée (`api-gateway`), trois services qui possèdent chacun leur base, et RabbitMQ pour ce qui peut attendre.

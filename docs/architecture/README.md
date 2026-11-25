@@ -37,6 +37,12 @@ trois services Spring Boot (plateforme, files d'attente, rendez-vous) derrière 
 avec Keycloak pour l'identité, PostgreSQL (une base par service, isolée par row-level security)
 et RabbitMQ pour ce qui peut se faire un peu plus tard (e-mails, purge, audit, comptabilité).
 
+## Schéma global (pour la présentation)
+
+![Schéma de conception global de Tiko](schema-global.svg)
+
+Version image pour les diapositives : [schema-global.png](schema-global.png).
+
 ## Ordre de lecture
 
 Chaque fichier ajoute **une seule idée** au précédent.
