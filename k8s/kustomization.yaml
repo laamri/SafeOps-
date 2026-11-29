@@ -3,6 +3,10 @@ kind: Kustomization
 namespace: tiko
 resources:
   - namespace.yaml
+  # A3-4: Workload identities and namespace-scoped human access.
+  - security/serviceaccounts.yaml
+  - security/roles.yaml
+  - security/rolebindings.yaml
   - configmap.yaml
   - secret.yaml
   - postgres.yaml

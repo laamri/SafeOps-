@@ -1,9 +1,13 @@
 # A3-4 - Kubernetes RBAC and least privilege
 
-Phase 1 completed on 2026-11-29, on branch `axe5-sayf`, against context
-`kind-tiko-security-lab`, namespace `tiko`. This records the initial identity
-creation and verification requested in steps 4-7. The complete workload and human
-RBAC implementation remains pending.
+Phases 1 and 2 validated on 2026-11-29, on branch `axe5-sayf`, against context
+`kind-tiko-security-lab`, namespace `tiko`. Dedicated workload identities and human
+RBAC are configured, with workload assignments validated in the rendered manifests.
+Application deployment, actual Pod token mounts, and functional tests remain
+pending. A3-4 is not yet complete.
+
+Evidence links refer to local snapshots in `evidence/`. The repository currently
+ignores that directory, so these files are not included in Git commits.
 
 ## Baseline and binding review
 
@@ -49,7 +53,8 @@ clients rather than Kubernetes ServiceAccounts.
 
 ## Apply and reproduce checks
 
-Run from the repository root in PowerShell. Both server dry-run and actual apply
+The following phase 1 commands run from the repository root in PowerShell.
+Both server dry-run and actual apply
 were successful for all eight accounts; the namespace now contains nine accounts
 including `default`.
 
@@ -103,30 +108,117 @@ No tokens, credentials or application Secrets were read to collect the evidence.
 
 Evidence: [48 live checks and bootstrap review](../evidence/A3-4-rbac-tests.txt).
 
+## Phase 2: workload assignment and Kustomize
+
+All eight workload Pod templates now explicitly set `serviceAccountName` to the
+account in the table above and `automountServiceAccountToken: false`. This covers
+six Deployments, the PostgreSQL StatefulSet, and the Keycloak bootstrap Job.
+The API Gateway already had these fields at the start of phase 2; the other seven
+manifests were updated. All other workload configuration was preserved.
+
+`k8s/kustomization.yaml` includes `security/serviceaccounts.yaml`,
+`security/roles.yaml`, and `security/rolebindings.yaml`. The existing `secret.yaml`
+is retained for A3-8. The local Kustomize build passed; parsed output verified all
+eight Pod identities, disabled token settings on both Pods and ServiceAccounts,
+and the two Roles and two RoleBindings in `tiko`.
+
+Only the security Roles and RoleBindings were applied during phase 2.
+**The full Kustomize bundle was not applied.** Rendered Secret values were neither
+displayed nor saved in evidence. Bootstrap script review again found only
+Keycloak API calls; its `serviceAccountsEnabled` options concern OAuth clients.
+
+Evidence: [Kustomize and workload validation](../evidence/A3-4-rbac-kustomize.txt).
+
+## Phase 2: human permissions
+
+[roles.yaml](../k8s/security/roles.yaml) defines `tiko-viewer` with read access to
+Pods, Services, Events, PVCs, Deployments, ReplicaSets, StatefulSets, Jobs,
+Ingresses and NetworkPolicies, plus `get` on `pods/log`. `tiko-developer` adds only
+`delete` on individual Pods.
+
+[rolebindings.yaml](../k8s/security/rolebindings.yaml) grants `tiko-viewer` to
+`tiko-viewers` and `tiko-developers`; a second binding grants `tiko-developer` to
+`tiko-developers`. Permissions are additive. Deleting Pods can interrupt service,
+especially for standalone Pods and single-replica workloads.
+
+| Operation | Viewer | Developer | Existing platform admin |
+| --- | --- | --- | --- |
+| List Pods, view Services and Deployments | Yes | Yes | Yes |
+| Read Pod logs | Yes | Yes | Yes |
+| Delete individual Pods | No | Yes | Yes |
+| Create Pods or Deployments | No | No | Yes |
+| Modify Deployments | No | No | Yes |
+| Execute commands in containers | No | No | Yes |
+| Read Secrets | No | No | Yes |
+| Modify RBAC | No | No | Yes |
+| Manage nodes | No | No | Yes |
+| Scope | `tiko` | `tiko` | Cluster |
+
+The admin column describes the existing `cluster-admin` rules. The audit recorded
+all ClusterRoles, wildcard permissions in `cluster-admin`, and the subjects of
+both existing administrator bindings. The complete ClusterRoleBinding inventory
+was identical before and after applying the new namespaced RBAC. No new
+ClusterRole or ClusterRoleBinding was created, and no existing binding was edited.
+
+Evidence: [administrator audit](../evidence/A3-4-rbac-admin-audit.txt) and
+[human RBAC server validation and apply](../evidence/A3-4-rbac-human-apply.txt).
+
+The groups are authorization subjects; these manifests do not create human
+accounts or authenticate group membership. Tests impersonate `viewer-test` in
+`tiko-viewers` and `developer-test` in `tiko-developers`, including the normal
+`system:authenticated` group. Real identity and group mapping remains a future
+cluster authentication step. Application Keycloak login is separate.
+
+All **12 requested human authorization checks passed**, along with 24 additional
+checks covering the rest of the policy matrix, namespace isolation, and denial
+of bulk Pod deletion. Every test asserted the exact `yes`/`no` response and exit
+status. These were authorization queries; no actual Pod deletion, exec, Secret
+read, RBAC change, or node modification was performed by the tests.
+
+Evidence: [36 human authorization tests](../evidence/A3-4-rbac-human-tests.txt).
+
+To reproduce the phase 2 apply and representative checks in PowerShell:
+
+```powershell
+$ctx = 'kind-tiko-security-lab'
+$ns = 'tiko'
+kubectl --context $ctx apply --dry-run=server -f .\k8s\security\roles.yaml -f .\k8s\security\rolebindings.yaml
+kubectl --context $ctx apply -f .\k8s\security\roles.yaml -f .\k8s\security\rolebindings.yaml
+kubectl --context $ctx get roles,rolebindings -n $ns
+kubectl --context $ctx auth can-i list pods -n $ns --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+kubectl --context $ctx auth can-i delete pods -n $ns --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+kubectl --context $ctx auth can-i delete pods -n $ns --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+kubectl --context $ctx auth can-i get secrets -n $ns --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+kubectl kustomize .\k8s\ | Out-Null
+if ($LASTEXITCODE -ne 0) { throw 'Kustomize validation failed' }
+```
+
+The four representative answers are `yes`, `no`, `yes`, `no`. Full commands for
+all 36 tests are recorded in the evidence. Do not apply the full bundle until
+the application images and lab test credentials are prepared.
+
 ## Remaining implementation
 
-Creating the accounts does not assign them to workloads. As requested for this
-phase, workload manifests and `k8s/kustomization.yaml` have not been modified;
-the accounts must currently be applied separately. No application workloads
-exist in the lab namespace, so actual Pod token mounts and application behavior
-have not been verified. A future Pod-level automatic-mount setting can override
-the ServiceAccount setting and must also be checked during integration.
+The current phase's nine requested steps are complete. No application workloads
+exist in the lab namespace, so actual Pod identities, token mounts and application
+behavior have not been verified. Pod-level token settings and any explicit token
+volumes must be checked on actual Pods after deployment. Target EKS access and
+authentication require separate validation; the local audit does not prove them.
 
 - [x] Collect baseline and binding evidence.
 - [x] Create eight dedicated ServiceAccounts.
 - [x] Validate initial ServiceAccount permissions and token settings.
-- [ ] Assign ServiceAccounts and disable token mounting in all eight workloads.
-- [ ] Create human viewer and developer Roles.
-- [ ] Create the corresponding namespace RoleBindings.
-- [ ] Complete the administrator access review for the target environment.
-- [ ] Integrate the security resources into Kustomize.
+- [x] Assign ServiceAccounts and disable token mounting in all eight workload manifests.
+- [x] Create human viewer and developer Roles.
+- [x] Create the corresponding namespace RoleBindings.
+- [x] Audit existing ClusterRoles and administrator bindings in the kind lab.
+- [x] Apply the human RBAC and validate all 12 requested authorization checks.
+- [x] Integrate security resources into Kustomize and validate rendered assignments.
 - [ ] Deploy and verify workload functionality.
 - [ ] Inspect actual Pods for the absence of automatic API token mounts.
 - [ ] Collect final evidence and update this document.
 - [ ] Commit and publish the reviewed implementation.
 
-The proposed human permissions are namespace-scoped read access for viewers and
-limited operational access for developers, without arbitrary Deployment changes,
-Secret reads, exec or RBAC writes. Exact Roles and group subjects remain to be
-defined in the next phase. Authorized platform administrators retain their
-existing access; no additional cluster-admin binding was created.
+Keep A3-4 open until the real workload identities, lack of unnecessary token
+mounts, and application functionality have been validated. Phase 2 changes are
+not yet committed or published.

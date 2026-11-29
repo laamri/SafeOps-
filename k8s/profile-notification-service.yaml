@@ -25,6 +25,8 @@ spec:
         app: profile-notification-service
         role: business-service
     spec:
+      serviceAccountName: sa-profile-notification
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001

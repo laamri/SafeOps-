@@ -118,9 +118,12 @@ browser cannot resolve that host.
 
 ## Operational notes
 
-- The A3-4 security lab currently creates dedicated workload ServiceAccounts separately
-  from this Kustomize bundle. See [RBAC progress and evidence](../docs/rbac.md) for the
-  completed checks and pending workload assignment.
+- This Kustomize bundle includes eight dedicated workload ServiceAccounts, disabled
+  automatic API token mounting, and viewer/developer Roles bound to the human groups
+  `tiko-viewers` and `tiko-developers` in namespace `tiko`. These bindings do not
+  authenticate users or create group memberships. See [RBAC progress and evidence](../docs/rbac.md).
+  The security lab has applied only the security resources; prepare images and test
+  credentials before deploying the full application bundle there.
 
 - PostgreSQL is a single-replica StatefulSet with a PVC; use a suitable storage class and backup
   policy for any non-demo environment. Init scripts run only on an empty data directory.

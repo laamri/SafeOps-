@@ -25,6 +25,8 @@ spec:
         app: frontend
         role: frontend
     spec:
+      serviceAccountName: sa-frontend
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 101

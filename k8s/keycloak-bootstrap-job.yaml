@@ -10,6 +10,8 @@ spec:
         app: keycloak-bootstrap
         role: identity-bootstrap
     spec:
+      serviceAccountName: sa-keycloak-bootstrap
+      automountServiceAccountToken: false
       restartPolicy: OnFailure
       securityContext:
         runAsNonRoot: true
