@@ -118,6 +118,10 @@ browser cannot resolve that host.
 
 ## Operational notes
 
+- The A3-4 security lab currently creates dedicated workload ServiceAccounts separately
+  from this Kustomize bundle. See [RBAC progress and evidence](../docs/rbac.md) for the
+  completed checks and pending workload assignment.
+
 - PostgreSQL is a single-replica StatefulSet with a PVC; use a suitable storage class and backup
   policy for any non-demo environment. Init scripts run only on an empty data directory.
 - Keycloak uses its development-mode embedded store on a PVC. Replace it with a production
