@@ -13,7 +13,7 @@ falcosidekick:
     loki:
       hostport: http://loki-gateway.monitoring.svc.cluster.local:80
     syslog:
-      host: host.docker.internal
+      host: single-node-wazuh.manager-1
       port: "514"
       protocol: udp
       format: json
