@@ -1,0 +1,12 @@
+groups:
+  - name: kubernetes-pods
+    rules:
+      - alert: PodCrashLooping
+        expr: increase(kube_pod_container_status_restarts_total{namespace="tiko"}[15m]) > 3
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Le pod {{ $labels.pod }} redémarre en boucle"
+          description: "Le conteneur {{ $labels.container }} du pod {{ $labels.pod }} (namespace {{ $labels.namespace }}) a redémarré plus de 3 fois en 15 minutes."
+

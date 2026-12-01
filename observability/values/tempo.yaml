@@ -1,0 +1,12 @@
+persistence:
+  enabled: true
+  size: 5Gi
+
+tempo:
+  retention: 48h
+  resources:
+    requests:
+      cpu: 100m
+      memory: 256Mi
+    limits:
+      memory: 512Mi

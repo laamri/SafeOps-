@@ -1,0 +1,9 @@
+<group name="local,falco,">
+  <rule id="100100" level="12">
+    <match>Terminal shell in container</match>
+    <description>Falco: shell opened in a container</description>
+    <mitre>
+      <id>T1059</id>
+    </mitre>
+  </rule>
+</group>

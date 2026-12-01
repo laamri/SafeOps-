@@ -1,0 +1,25 @@
+driver:
+  kind: modern_ebpf
+falcosidekick:
+  enabled: true
+  resources:
+    requests:
+      cpu: 100m
+      memory: 32Mi
+    limits:
+      memory: 64Mi
+  config:
+    existingSecret: falco-discord
+    loki:
+      hostport: http://loki-gateway.monitoring.svc.cluster.local:80
+    syslog:
+      host: host.docker.internal
+      port: "514"
+      protocol: udp
+      format: json
+resources:
+  requests:
+    cpu: 100m
+    memory: 256Mi
+  limits:
+    memory: 512Mi

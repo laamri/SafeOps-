@@ -1,0 +1,118 @@
+controller:
+  type: daemonset
+
+alloy:
+  extraEnv:
+    - name: KUBELET_SKIP_TLS_VERIFY
+      value: "true"
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 256Mi
+  configMap:
+    content: |
+      loki.write "default" {
+        endpoint {
+          url = "http://loki-gateway.monitoring.svc/loki/api/v1/push"
+        }
+      }
+
+      prometheus.remote_write "mimir" {
+        endpoint {
+          url = "http://mimir.monitoring.svc:9009/api/v1/push"
+        }
+      }
+
+      discovery.kubernetes "pods" {
+        role = "pod"
+        selectors {
+          role  = "pod"
+          field = "spec.nodeName=" + coalesce(sys.env("HOSTNAME"), constants.hostname)
+        }
+      }
+
+      discovery.relabel "pods" {
+        targets = discovery.kubernetes.pods.targets
+
+        rule {
+          source_labels = ["__meta_kubernetes_namespace"]
+          target_label  = "namespace"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_name"]
+          target_label  = "pod"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_container_name"]
+          target_label  = "container"
+        }
+        rule {
+          source_labels = ["__meta_kubernetes_pod_label_app_kubernetes_io_name"]
+          target_label  = "app"
+        }
+      }
+
+      loki.source.kubernetes "pods" {
+        targets    = discovery.relabel.pods.output
+        forward_to = [loki.write.default.receiver]
+      }
+
+      discovery.kubernetes "node_exporter" {
+        role = "pod"
+        namespaces {
+          names = ["monitoring"]
+        }
+        selectors {
+          role  = "pod"
+          label = "app.kubernetes.io/name=prometheus-node-exporter"
+          field = "spec.nodeName=" + coalesce(sys.env("HOSTNAME"), constants.hostname)
+        }
+      }
+
+      prometheus.scrape "node_exporter" {
+        job_name   = "node-exporter"
+        targets    = discovery.kubernetes.node_exporter.targets
+        forward_to = [prometheus.remote_write.mimir.receiver]
+      }
+
+      local.file "sa_token" {
+        filename = "/var/run/secrets/kubernetes.io/serviceaccount/token"
+      }
+
+      discovery.kubernetes "kubelet" {
+        role = "node"
+        selectors {
+          role  = "node"
+          field = "metadata.name=" + coalesce(sys.env("HOSTNAME"), constants.hostname)
+        }
+      }
+
+      prometheus.relabel "cadvisor_keep" {
+        forward_to = [prometheus.remote_write.mimir.receiver]
+
+        rule {
+          source_labels = ["__name__"]
+          regex         = "container_(cpu_usage_seconds_total|cpu_cfs_throttled_seconds_total|memory_working_set_bytes|memory_usage_bytes|oom_events_total|spec_memory_limit_bytes|network_(receive|transmit)_bytes_total)|machine_(cpu_cores|memory_bytes)"
+          action        = "keep"
+        }
+      }
+
+      prometheus.scrape "cadvisor" {
+        job_name     = "kubelet-cadvisor"
+        targets      = discovery.kubernetes.kubelet.targets
+        metrics_path = "/metrics/cadvisor"
+        scheme       = "https"
+        forward_to   = [prometheus.relabel.cadvisor_keep.receiver]
+
+        authorization {
+          type        = "Bearer"
+          credentials = local.file.sa_token.content
+        }
+
+        tls_config {
+          ca_file = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
+          insecure_skip_verify = sys.env("KUBELET_SKIP_TLS_VERIFY") == "true"
+        }
+      }

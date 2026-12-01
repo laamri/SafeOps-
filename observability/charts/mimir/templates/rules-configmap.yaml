@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-rules
+  labels:
+    app.kubernetes.io/name: mimir
+    app.kubernetes.io/part-of: observability
+data:
+{{- range $path, $_ := .Files.Glob "rules/*.yaml" }}
+  {{ base $path }}: |-
+{{ $.Files.Get $path | indent 4 }}
+{{- end }}

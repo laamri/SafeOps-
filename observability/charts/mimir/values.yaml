@@ -1,0 +1,25 @@
+image:
+  repository: grafana/mimir
+  # Laissé vide : le tag vient de MIMIR_IMAGE_TAG (versions.env) via --set
+  tag: ""
+  pullPolicy: IfNotPresent
+
+service:
+  port: 9009
+
+persistence:
+  enabled: true
+  size: 5Gi
+  # Vide = StorageClass par défaut du cluster
+  storageClass: ""
+
+alertmanager:
+  # Secret contenant la clé fallback.yaml (config Alertmanager avec le webhook Discord)
+  fallbackSecret: mimir-alertmanager-config
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    memory: 1Gi

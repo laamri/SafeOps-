@@ -1,0 +1,71 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-config
+  labels:
+    app.kubernetes.io/name: mimir
+    app.kubernetes.io/part-of: observability
+data:
+  mimir.yaml: |
+    multitenancy_enabled: false
+    activity_tracker:
+      filepath: /data/metrics-activity.log
+
+    alertmanager:
+      data_dir: /data/mimir/alertmanager
+      fallback_config_file: /etc/mimir-alertmanager/fallback.yaml
+      sharding_ring:
+        instance_addr: 127.0.0.1
+        kvstore:
+          store: memberlist
+        replication_factor: 1
+
+    alertmanager_storage:
+      backend: filesystem
+      filesystem:
+        dir: /data/mimir/alertmanager-storage
+
+    blocks_storage:
+      backend: filesystem
+      bucket_store:
+        sync_dir: /data/mimir/tsdb-sync
+      filesystem:
+        dir: /data/mimir/blocks
+      tsdb:
+        dir: /data/mimir/tsdb
+
+    compactor:
+      data_dir: /data/mimir/compactor
+      sharding_ring:
+        kvstore:
+          store: memberlist
+
+    distributor:
+      ring:
+        instance_addr: 127.0.0.1
+        kvstore:
+          store: memberlist
+
+    ingester:
+      ring:
+        instance_addr: 127.0.0.1
+        kvstore:
+          store: memberlist
+        replication_factor: 1
+
+    ruler:
+      rule_path: /data/mimir/rules-tmp
+      alertmanager_url: http://{{ .Release.Name }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}/alertmanager
+
+    ruler_storage:
+      backend: local
+      local:
+        directory: /etc/mimir-rules
+
+    server:
+      http_listen_port: {{ .Values.service.port }}
+      log_level: warn
+
+    store_gateway:
+      sharding_ring:
+        replication_factor: 1
