@@ -1,0 +1,444 @@
+# Env values come from the Secret tiko-env, created from .env (never committed):
+#   kubectl -n apps create secret generic tiko-env --from-env-file=.env
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: apps
+---
+# ---------------------------------------------------------------- postgres
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-init
+  namespace: apps
+data:
+  10-init-databases.sh: |
+    #!/usr/bin/env bash
+    set -Eeuo pipefail
+
+    : "${POSTGRES_USER:?POSTGRES_USER must be configured}"
+    : "${POSTGRES_DB:?POSTGRES_DB must be configured}"
+    : "${QUEUE_DB_NAME:?QUEUE_DB_NAME must be configured}"
+    : "${QUEUE_DB_USER:?QUEUE_DB_USER must be configured}"
+    : "${QUEUE_DB_PASSWORD:?QUEUE_DB_PASSWORD must be configured}"
+    : "${APPOINTMENTS_DB_NAME:?APPOINTMENTS_DB_NAME must be configured}"
+    : "${APPOINTMENTS_DB_USER:?APPOINTMENTS_DB_USER must be configured}"
+    : "${APPOINTMENTS_DB_PASSWORD:?APPOINTMENTS_DB_PASSWORD must be configured}"
+    : "${PLATFORM_DB_NAME:?PLATFORM_DB_NAME must be configured}"
+    : "${PLATFORM_DB_USER:?PLATFORM_DB_USER must be configured}"
+    : "${PLATFORM_DB_PASSWORD:?PLATFORM_DB_PASSWORD must be configured}"
+
+    create_service_database() {
+      local db_name="$1"
+      local db_user="$2"
+      local db_password="$3"
+
+      APP_DB_NAME="$db_name" APP_DB_USER="$db_user" APP_DB_PASSWORD="$db_password" \
+        psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" --set=ON_ERROR_STOP=1 <<'SQL'
+    \getenv app_db_name APP_DB_NAME
+    \getenv app_db_user APP_DB_USER
+    \getenv app_db_password APP_DB_PASSWORD
+
+    SELECT format('CREATE ROLE %I WITH LOGIN PASSWORD %L', :'app_db_user', :'app_db_password')
+    WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = :'app_db_user')
+    \gexec
+
+    SELECT format('ALTER ROLE %I WITH LOGIN PASSWORD %L', :'app_db_user', :'app_db_password')
+    \gexec
+
+    SELECT format('CREATE DATABASE %I OWNER %I', :'app_db_name', :'app_db_user')
+    WHERE NOT EXISTS (SELECT 1 FROM pg_database WHERE datname = :'app_db_name')
+    \gexec
+
+    SELECT format('ALTER DATABASE %I OWNER TO %I', :'app_db_name', :'app_db_user')
+    WHERE EXISTS (SELECT 1 FROM pg_database WHERE datname = :'app_db_name')
+    \gexec
+    SQL
+    }
+
+    create_service_database "$QUEUE_DB_NAME" "$QUEUE_DB_USER" "$QUEUE_DB_PASSWORD"
+    create_service_database "$APPOINTMENTS_DB_NAME" "$APPOINTMENTS_DB_USER" "$APPOINTMENTS_DB_PASSWORD"
+    create_service_database "$PLATFORM_DB_NAME" "$PLATFORM_DB_USER" "$PLATFORM_DB_PASSWORD"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres
+  namespace: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: postgres
+              containerPort: 5432
+          env:
+            - { name: POSTGRES_DB, valueFrom: { secretKeyRef: { name: tiko-env, key: POSTGRES_BOOTSTRAP_DB } } }
+            - { name: POSTGRES_USER, valueFrom: { secretKeyRef: { name: tiko-env, key: POSTGRES_SUPERUSER } } }
+            - { name: POSTGRES_PASSWORD, valueFrom: { secretKeyRef: { name: tiko-env, key: POSTGRES_SUPERUSER_PASSWORD } } }
+            - { name: POSTGRES_INITDB_ARGS, value: "--auth-host=scram-sha-256" }
+            - { name: QUEUE_DB_NAME, valueFrom: { secretKeyRef: { name: tiko-env, key: QUEUE_DB_NAME } } }
+            - { name: QUEUE_DB_USER, valueFrom: { secretKeyRef: { name: tiko-env, key: QUEUE_DB_USER } } }
+            - { name: QUEUE_DB_PASSWORD, valueFrom: { secretKeyRef: { name: tiko-env, key: QUEUE_DB_PASSWORD } } }
+            - { name: APPOINTMENTS_DB_NAME, valueFrom: { secretKeyRef: { name: tiko-env, key: APPOINTMENTS_DB_NAME } } }
+            - { name: APPOINTMENTS_DB_USER, valueFrom: { secretKeyRef: { name: tiko-env, key: APPOINTMENTS_DB_USER } } }
+            - { name: APPOINTMENTS_DB_PASSWORD, valueFrom: { secretKeyRef: { name: tiko-env, key: APPOINTMENTS_DB_PASSWORD } } }
+            - { name: PLATFORM_DB_NAME, valueFrom: { secretKeyRef: { name: tiko-env, key: PLATFORM_DB_NAME } } }
+            - { name: PLATFORM_DB_USER, valueFrom: { secretKeyRef: { name: tiko-env, key: PLATFORM_DB_USER } } }
+            - { name: PLATFORM_DB_PASSWORD, valueFrom: { secretKeyRef: { name: tiko-env, key: PLATFORM_DB_PASSWORD } } }
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+      volumes:
+        - name: data
+          emptyDir: {}
+        - name: init
+          configMap:
+            name: postgres-init
+            defaultMode: 0555
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: apps
+spec:
+  selector: { app: postgres }
+  ports:
+    - name: postgres
+      port: 5432
+      targetPort: postgres
+---
+# ---------------------------------------------------------------- rabbitmq
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rabbitmq
+  namespace: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: rabbitmq }
+  template:
+    metadata:
+      labels: { app: rabbitmq }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:4.1-management-alpine
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: amqp
+              containerPort: 5672
+            - name: management
+              containerPort: 15672
+          env:
+            - { name: RABBITMQ_DEFAULT_USER, valueFrom: { secretKeyRef: { name: tiko-env, key: RABBITMQ_USER } } }
+            - { name: RABBITMQ_DEFAULT_PASS, valueFrom: { secretKeyRef: { name: tiko-env, key: RABBITMQ_PASSWORD } } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+  namespace: apps
+spec:
+  selector: { app: rabbitmq }
+  ports:
+    - name: amqp
+      port: 5672
+      targetPort: amqp
+    - name: management
+      port: 15672
+      targetPort: management
+---
+# ---------------------------------------------------------------- keycloak
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: keycloak
+  namespace: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: keycloak }
+  template:
+    metadata:
+      labels: { app: keycloak }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: keycloak
+          image: quay.io/keycloak/keycloak:26.7.5
+          imagePullPolicy: IfNotPresent
+          args: ["start-dev"]
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - { name: KEYCLOAK_PORT, valueFrom: { secretKeyRef: { name: tiko-env, key: KEYCLOAK_PORT } } }
+            - { name: KC_BOOTSTRAP_ADMIN_USERNAME, valueFrom: { secretKeyRef: { name: tiko-env, key: KC_ADMIN } } }
+            - { name: KC_BOOTSTRAP_ADMIN_PASSWORD, valueFrom: { secretKeyRef: { name: tiko-env, key: KC_ADMIN_PASSWORD } } }
+            - { name: KC_HOSTNAME, value: "http://localhost:$(KEYCLOAK_PORT)" }
+            - { name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC, value: "true" }
+            - { name: KC_HEALTH_ENABLED, value: "true" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: keycloak
+  namespace: apps
+spec:
+  selector: { app: keycloak }
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# ---------------------------------------------------------------- platform-service
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: platform-service
+  namespace: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: platform-service }
+  template:
+    metadata:
+      labels: { app: platform-service }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: platform-service
+          image: smartqueue/platform-service:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8085
+          env:
+            - { name: TIKO_MESSAGING_BROKER, value: rabbit }
+            - { name: RABBITMQ_HOST, value: rabbitmq }
+            - { name: RABBITMQ_USER, valueFrom: { secretKeyRef: { name: tiko-env, key: RABBITMQ_USER } } }
+            - { name: RABBITMQ_PASSWORD, valueFrom: { secretKeyRef: { name: tiko-env, key: RABBITMQ_PASSWORD } } }
+            - { name: PLATFORM_DB_NAME, valueFrom: { secretKeyRef: { name: tiko-env, key: PLATFORM_DB_NAME } } }
+            - { name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://postgres:5432/$(PLATFORM_DB_NAME)" }
+            - { name: SPRING_DATASOURCE_USERNAME, valueFrom: { secretKeyRef: { name: tiko-env, key: PLATFORM_DB_USER } } }
+            - { name: SPRING_DATASOURCE_PASSWORD, valueFrom: { secretKeyRef: { name: tiko-env, key: PLATFORM_DB_PASSWORD } } }
+            - { name: TIKO_CONTEXT_KEY, valueFrom: { secretKeyRef: { name: tiko-env, key: TIKO_CONTEXT_KEY } } }
+            - { name: KEYCLOAK_INTERNAL_URL, value: "http://keycloak:8080" }
+            - { name: FRONTEND_PORT, valueFrom: { secretKeyRef: { name: tiko-env, key: FRONTEND_PORT } } }
+            - { name: PLATFORM_PUBLIC_URL, value: "http://localhost:$(FRONTEND_PORT)" }
+            - { name: SPRING_CONFIG_IMPORT, value: "optional:file:/bootstrap/platform.properties" }
+            - { name: PLATFORM_PAYMENTS_PROVIDER, valueFrom: { secretKeyRef: { name: tiko-env, key: PLATFORM_PAYMENTS_PROVIDER, optional: true } } }
+            - { name: STRIPE_SECRET_KEY, valueFrom: { secretKeyRef: { name: tiko-env, key: STRIPE_SECRET_KEY, optional: true } } }
+            - { name: STRIPE_WEBHOOK_SECRET, valueFrom: { secretKeyRef: { name: tiko-env, key: STRIPE_WEBHOOK_SECRET, optional: true } } }
+            - { name: PLATFORM_PROVISIONAL_PRICES, valueFrom: { secretKeyRef: { name: tiko-env, key: PLATFORM_PROVISIONAL_PRICES, optional: true } } }
+            - { name: PLATFORM_EMAIL_MODE, valueFrom: { secretKeyRef: { name: tiko-env, key: PLATFORM_EMAIL_MODE, optional: true } } }
+            - { name: SMTP_HOST, valueFrom: { secretKeyRef: { name: tiko-env, key: SMTP_HOST, optional: true } } }
+            - { name: SMTP_PORT, valueFrom: { secretKeyRef: { name: tiko-env, key: SMTP_PORT, optional: true } } }
+            - { name: SMTP_USERNAME, valueFrom: { secretKeyRef: { name: tiko-env, key: SMTP_USERNAME, optional: true } } }
+            - { name: SMTP_PASSWORD, valueFrom: { secretKeyRef: { name: tiko-env, key: SMTP_PASSWORD, optional: true } } }
+            - { name: SMTP_STARTTLS, valueFrom: { secretKeyRef: { name: tiko-env, key: SMTP_STARTTLS, optional: true } } }
+            - { name: SMTP_AUTH, valueFrom: { secretKeyRef: { name: tiko-env, key: SMTP_AUTH, optional: true } } }
+            - { name: SMTP_FROM, valueFrom: { secretKeyRef: { name: tiko-env, key: SMTP_FROM, optional: true } } }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: platform-service
+  namespace: apps
+spec:
+  selector: { app: platform-service }
+  ports:
+    - name: http
+      port: 8085
+      targetPort: http
+---
+# ---------------------------------------------------------------- queue-service
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: queue-service
+  namespace: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: queue-service }
+  template:
+    metadata:
+      labels: { app: queue-service }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: queue-service
+          image: smartqueue/queue-service:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8081
+          env:
+            - { name: TIKO_MESSAGING_BROKER, value: rabbit }
+            - { name: RABBITMQ_HOST, value: rabbitmq }
+            - { name: RABBITMQ_USER, valueFrom: { secretKeyRef: { name: tiko-env, key: RABBITMQ_USER } } }
+            - { name: RABBITMQ_PASSWORD, valueFrom: { secretKeyRef: { name: tiko-env, key: RABBITMQ_PASSWORD } } }
+            - { name: QUEUE_DB_NAME, valueFrom: { secretKeyRef: { name: tiko-env, key: QUEUE_DB_NAME } } }
+            - { name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://postgres:5432/$(QUEUE_DB_NAME)" }
+            - { name: SPRING_DATASOURCE_USERNAME, valueFrom: { secretKeyRef: { name: tiko-env, key: QUEUE_DB_USER } } }
+            - { name: SPRING_DATASOURCE_PASSWORD, valueFrom: { secretKeyRef: { name: tiko-env, key: QUEUE_DB_PASSWORD } } }
+            - { name: TIKO_CONTEXT_KEY, valueFrom: { secretKeyRef: { name: tiko-env, key: TIKO_CONTEXT_KEY } } }
+            - { name: PLATFORM_SERVICE_URL, value: "http://platform-service:8085" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: queue-service
+  namespace: apps
+spec:
+  selector: { app: queue-service }
+  ports:
+    - name: http
+      port: 8081
+      targetPort: http
+---
+# ---------------------------------------------------------------- appointment-service
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: appointment-service
+  namespace: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: appointment-service }
+  template:
+    metadata:
+      labels: { app: appointment-service }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: appointment-service
+          image: smartqueue/appointment-service:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8082
+          env:
+            - { name: TIKO_MESSAGING_BROKER, value: rabbit }
+            - { name: RABBITMQ_HOST, value: rabbitmq }
+            - { name: RABBITMQ_USER, valueFrom: { secretKeyRef: { name: tiko-env, key: RABBITMQ_USER } } }
+            - { name: RABBITMQ_PASSWORD, valueFrom: { secretKeyRef: { name: tiko-env, key: RABBITMQ_PASSWORD } } }
+            - { name: APPOINTMENTS_DB_NAME, valueFrom: { secretKeyRef: { name: tiko-env, key: APPOINTMENTS_DB_NAME } } }
+            - { name: SPRING_DATASOURCE_URL, value: "jdbc:postgresql://postgres:5432/$(APPOINTMENTS_DB_NAME)" }
+            - { name: SPRING_DATASOURCE_USERNAME, valueFrom: { secretKeyRef: { name: tiko-env, key: APPOINTMENTS_DB_USER } } }
+            - { name: SPRING_DATASOURCE_PASSWORD, valueFrom: { secretKeyRef: { name: tiko-env, key: APPOINTMENTS_DB_PASSWORD } } }
+            - { name: TIKO_CONTEXT_KEY, valueFrom: { secretKeyRef: { name: tiko-env, key: TIKO_CONTEXT_KEY } } }
+            - { name: PLATFORM_SERVICE_URL, value: "http://platform-service:8085" }
+            - { name: QUEUE_SERVICE_URL, value: "http://queue-service:8081" }
+            - { name: FRONTEND_PORT, valueFrom: { secretKeyRef: { name: tiko-env, key: FRONTEND_PORT } } }
+            - { name: PUBLIC_APP_URL, value: "http://localhost:$(FRONTEND_PORT)" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: appointment-service
+  namespace: apps
+spec:
+  selector: { app: appointment-service }
+  ports:
+    - name: http
+      port: 8082
+      targetPort: http
+---
+# ---------------------------------------------------------------- api-gateway
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-gateway
+  namespace: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: api-gateway }
+  template:
+    metadata:
+      labels: { app: api-gateway }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: api-gateway
+          image: smartqueue/api-gateway:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8888
+          env:
+            - { name: KEYCLOAK_PORT, valueFrom: { secretKeyRef: { name: tiko-env, key: KEYCLOAK_PORT } } }
+            - { name: PROVIDER_URL, value: "http://keycloak:8080" }
+            - { name: PROVIDER_JWT_ISSUER, value: "http://localhost:$(KEYCLOAK_PORT)/realms/tiko" }
+            # compose: "true"; the realm is not bootstrapped here (no keycloak-init), see the notes
+            - { name: PROVIDER_SELF_TEST, value: "false" }
+            - { name: QUEUE_SERVICE_URL, value: "http://queue-service:8081" }
+            - { name: APPOINTMENT_SERVICE_URL, value: "http://appointment-service:8082" }
+            - { name: PLATFORM_SERVICE_URL, value: "http://platform-service:8085" }
+            - { name: TIKO_CONTEXT_KEY, valueFrom: { secretKeyRef: { name: tiko-env, key: TIKO_CONTEXT_KEY } } }
+            - { name: SPRING_CONFIG_IMPORT, value: "optional:file:/bootstrap/gateway.properties" }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-gateway
+  namespace: apps
+spec:
+  selector: { app: api-gateway }
+  ports:
+    - name: http
+      port: 8888
+      targetPort: http
+---
+# ---------------------------------------------------------------- frontend
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: frontend
+  namespace: apps
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: frontend }
+  template:
+    metadata:
+      labels: { app: frontend }
+    spec:
+      enableServiceLinks: false
+      containers:
+        - name: frontend
+          image: smartqueue/frontend:dev
+          imagePullPolicy: IfNotPresent
+          ports:
+            - name: http
+              containerPort: 8080
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: frontend
+  namespace: apps
+spec:
+  selector: { app: frontend }
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
