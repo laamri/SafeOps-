@@ -8,3 +8,15 @@ test-results/
 playwright-report/
 
 observability/alertmanager-fallback.yaml
+
+# local backup copies (never committed)
+*.bak
+
+# key material and local backups (added 2026-12-04; no tracked file matches these patterns)
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+backup-final/
+tiko-backups/
