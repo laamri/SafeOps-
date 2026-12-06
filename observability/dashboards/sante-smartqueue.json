@@ -1,0 +1,124 @@
+{
+  "uid": "sante-smartqueue",
+  "title": "Santé SmartQueue",
+  "description": "Une page par environnement applicatif : trafic HTTP (agent OpenTelemetry, sondes /actuator exclues), erreurs 5xx, latence p95, CPU et mémoire par pod. Aucun nom de service en dur : tout passe par les variables namespace et job.",
+  "tags": ["services", "sante", "axe4"],
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "refresh": "30s",
+  "time": { "from": "now-1h", "to": "now" },
+  "timezone": "browser",
+  "templating": {
+    "list": [
+      {
+        "name": "namespace",
+        "label": "Namespace",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "mimir" },
+        "definition": "label_values(kube_pod_info, namespace)",
+        "query": { "query": "label_values(kube_pod_info, namespace)", "refId": "ns" },
+        "current": { "text": ["tiko"], "value": ["tiko"] },
+        "includeAll": true,
+        "multi": true,
+        "refresh": 2
+      },
+      {
+        "name": "job",
+        "label": "Service",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "mimir" },
+        "definition": "label_values(http_server_request_duration_seconds_count{job=~\"(${namespace:regex})/.*\"}, job)",
+        "query": { "query": "label_values(http_server_request_duration_seconds_count{job=~\"(${namespace:regex})/.*\"}, job)", "refId": "job" },
+        "current": { "text": ["All"], "value": ["$__all"] },
+        "includeAll": true,
+        "multi": true,
+        "refresh": 2
+      }
+    ]
+  },
+  "panels": [
+    { "type": "row", "title": "Vue d'ensemble (5 dernières minutes)", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 }, "id": 1, "panels": [] },
+    {
+      "id": 2, "type": "stat", "title": "Requêtes par seconde",
+      "description": "Toutes les requêtes HTTP reçues par les services choisis, sondes /actuator exclues. Une requête qui traverse la gateway puis un service est comptée à chaque étape : choisir un seul service dans la variable pour un débit d'entrée.",
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "gridPos": { "h": 5, "w": 6, "x": 0, "y": 1 },
+      "fieldConfig": { "defaults": { "unit": "reqps", "decimals": 2, "color": { "mode": "fixed", "fixedColor": "blue" } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "area", "textMode": "value" },
+      "targets": [ { "refId": "A", "expr": "sum(rate(http_server_request_duration_seconds_count{job=~\"$job\", http_route!~\"/actuator.*\"}[5m]))" } ]
+    },
+    {
+      "id": 3, "type": "stat", "title": "Part de réponses 5xx",
+      "description": "Réponses 5xx divisées par toutes les réponses. Pas de seuil de couleur : les seuils restent à décider.",
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "gridPos": { "h": 5, "w": 6, "x": 6, "y": 1 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "decimals": 2, "color": { "mode": "fixed", "fixedColor": "blue" } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "area", "textMode": "value" },
+      "targets": [ { "refId": "A", "expr": "(sum(rate(http_server_request_duration_seconds_count{job=~\"$job\", http_route!~\"/actuator.*\", http_response_status_code=~\"5..\"}[5m])) or vector(0)) / sum(rate(http_server_request_duration_seconds_count{job=~\"$job\", http_route!~\"/actuator.*\"}[5m]))" } ]
+    },
+    {
+      "id": 4, "type": "stat", "title": "Latence p95 (tous services)",
+      "description": "95 % des requêtes ont répondu en moins de cette durée.",
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "gridPos": { "h": 5, "w": 6, "x": 12, "y": 1 },
+      "fieldConfig": { "defaults": { "unit": "s", "decimals": 3, "color": { "mode": "fixed", "fixedColor": "blue" } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "area", "textMode": "value" },
+      "targets": [ { "refId": "A", "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_request_duration_seconds_bucket{job=~\"$job\", http_route!~\"/actuator.*\"}[5m])))" } ]
+    },
+    {
+      "id": 5, "type": "stat", "title": "Conteneurs non prêts",
+      "description": "Conteneurs du namespace dont la sonde readiness échoue (kube-state-metrics).",
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "gridPos": { "h": 5, "w": 6, "x": 18, "y": 1 },
+      "fieldConfig": { "defaults": { "unit": "short", "decimals": 0, "color": { "mode": "fixed", "fixedColor": "blue" } }, "overrides": [] },
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "value", "graphMode": "none", "textMode": "value" },
+      "targets": [ { "refId": "A", "expr": "count(kube_pod_container_status_ready{namespace=~\"$namespace\"} == 0) or vector(0)" } ]
+    },
+    { "type": "row", "title": "Trafic HTTP par service", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 6 }, "id": 6, "panels": [] },
+    {
+      "id": 7, "type": "timeseries", "title": "Requêtes par seconde",
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "gridPos": { "h": 8, "w": 8, "x": 0, "y": 7 },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [ { "refId": "A", "legendFormat": "{{job}}", "expr": "sum by (job) (rate(http_server_request_duration_seconds_count{job=~\"$job\", http_route!~\"/actuator.*\"}[5m]))" } ]
+    },
+    {
+      "id": 8, "type": "timeseries", "title": "Erreurs 5xx",
+      "description": "Part de réponses 5xx par service (0 tant qu'un service répond sans erreur serveur).",
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "gridPos": { "h": 8, "w": 8, "x": 8, "y": 7 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "min": 0 }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [ { "refId": "A", "legendFormat": "{{job}}", "expr": "(sum by (job) (rate(http_server_request_duration_seconds_count{job=~\"$job\", http_route!~\"/actuator.*\", http_response_status_code=~\"5..\"}[5m])) or (sum by (job) (rate(http_server_request_duration_seconds_count{job=~\"$job\", http_route!~\"/actuator.*\"}[5m])) * 0)) / sum by (job) (rate(http_server_request_duration_seconds_count{job=~\"$job\", http_route!~\"/actuator.*\"}[5m]))" } ]
+    },
+    {
+      "id": 9, "type": "timeseries", "title": "Latence p95",
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "gridPos": { "h": 8, "w": 8, "x": 16, "y": 7 },
+      "fieldConfig": { "defaults": { "unit": "s" }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [ { "refId": "A", "legendFormat": "{{job}}", "expr": "histogram_quantile(0.95, sum by (job, le) (rate(http_server_request_duration_seconds_bucket{job=~\"$job\", http_route!~\"/actuator.*\"}[5m])))" } ]
+    },
+    { "type": "row", "title": "Ressources par pod (cAdvisor)", "collapsed": false, "gridPos": { "h": 1, "w": 24, "x": 0, "y": 15 }, "id": 10, "panels": [] },
+    {
+      "id": 11, "type": "timeseries", "title": "CPU par pod",
+      "description": "Cœurs utilisés. Les pods n'ont ni requests ni limits : pas de comparaison à une limite possible.",
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+      "fieldConfig": { "defaults": { "unit": "short", "decimals": 3, "min": 0 }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [ { "refId": "A", "legendFormat": "{{pod}}", "expr": "sum by (pod) (rate(container_cpu_usage_seconds_total{namespace=~\"$namespace\", container!=\"\", container!=\"POD\"}[5m]))" } ]
+    },
+    {
+      "id": 12, "type": "timeseries", "title": "Mémoire par pod (working set)",
+      "description": "Mémoire réellement utilisée, celle que le noyau compte pour une éviction ou un OOM.",
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+      "fieldConfig": { "defaults": { "unit": "bytes", "min": 0 }, "overrides": [] },
+      "options": { "legend": { "displayMode": "list", "placement": "bottom" }, "tooltip": { "mode": "multi" } },
+      "targets": [ { "refId": "A", "legendFormat": "{{pod}}", "expr": "sum by (pod) (container_memory_working_set_bytes{namespace=~\"$namespace\", container!=\"\", container!=\"POD\"})" } ]
+    }
+  ]
+}

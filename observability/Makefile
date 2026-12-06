@@ -23,6 +23,16 @@ dashboards:
 	kubectl -n $(NS) label configmap dashboard-tiko-pods grafana_dashboard=1 --overwrite
 	kubectl -n $(NS) create configmap dashboard-falco-alerts --from-file=falco-alerts.json=dashboards/falco-alerts.json --dry-run=client -o yaml | kubectl apply -f -
 	kubectl -n $(NS) label configmap dashboard-falco-alerts grafana_dashboard=1 --overwrite
+	kubectl -n $(NS) create configmap dashboard-plateforme-vue-ensemble --from-file=plateforme-vue-ensemble.json=dashboards/plateforme-vue-ensemble.json --dry-run=client -o yaml | kubectl apply -f -
+	kubectl -n $(NS) label configmap dashboard-plateforme-vue-ensemble grafana_dashboard=1 --overwrite
+	kubectl -n $(NS) create configmap dashboard-securite-soc --from-file=securite-soc.json=dashboards/securite-soc.json --dry-run=client -o yaml | kubectl apply -f -
+	kubectl -n $(NS) label configmap dashboard-securite-soc grafana_dashboard=1 --overwrite
+	kubectl -n $(NS) create configmap dashboard-services-red --from-file=services-red.json=dashboards/services-red.json --dry-run=client -o yaml | kubectl apply -f -
+	kubectl -n $(NS) label configmap dashboard-services-red grafana_dashboard=1 --overwrite
+	kubectl -n $(NS) create configmap dashboard-sante-stack --from-file=sante-stack.json=dashboards/sante-stack.json --dry-run=client -o yaml | kubectl apply -f -
+	kubectl -n $(NS) label configmap dashboard-sante-stack grafana_dashboard=1 --overwrite
+	kubectl -n $(NS) create configmap dashboard-sante-smartqueue --from-file=sante-smartqueue.json=dashboards/sante-smartqueue.json --dry-run=client -o yaml | kubectl apply -f -
+	kubectl -n $(NS) label configmap dashboard-sante-smartqueue grafana_dashboard=1 --overwrite
 
 otel:
 	kubectl apply -f otel/instrumentation.yaml

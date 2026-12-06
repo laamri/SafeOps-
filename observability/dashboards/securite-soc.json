@@ -1,0 +1,674 @@
+{
+  "uid": "securite-soc",
+  "title": "Sécurité - vue SOC",
+  "tags": [
+    "securite",
+    "falco",
+    "keycloak",
+    "axe4"
+  ],
+  "schemaVersion": 39,
+  "version": 3,
+  "editable": true,
+  "refresh": "1m",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "templating": {
+    "list": [
+      {
+        "name": "namespace",
+        "label": "Namespace",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "mimir"
+        },
+        "query": {
+          "query": "label_values(kube_pod_info, namespace)",
+          "refId": "ns"
+        },
+        "definition": "label_values(kube_pod_info, namespace)",
+        "regex": "/^(?!kube-|local-path-storage$).*/",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "refresh": 2,
+        "sort": 1,
+        "current": {
+          "text": [
+            "tiko"
+          ],
+          "value": [
+            "tiko"
+          ]
+        }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 18,
+      "type": "row",
+      "title": "Vue d'ensemble (CYBER-605)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 19,
+      "type": "stat",
+      "title": "État Falco (période affichée)",
+      "description": "Vert : aucun événement. Orange : au moins un événement Warning ou Error. Rouge : au moins un événement Critical, Alert ou Emergency. Mêmes données que la section Falco ci-dessous (Loki, source=syscall, filtre namespace).",
+      "gridPos": {
+        "x": 0,
+        "y": 1,
+        "w": 6,
+        "h": 9
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(count_over_time({source=\"syscall\", k8s_ns_name=~\"$namespace\", priority=~\"Critical|Alert|Emergency\"}[$__range])) or vector(0)",
+          "legendFormat": "Critical et plus",
+          "queryType": "instant"
+        },
+        {
+          "refId": "B",
+          "expr": "sum(count_over_time({source=\"syscall\", k8s_ns_name=~\"$namespace\", priority=~\"Warning|Error\"}[$__range])) or vector(0)",
+          "legendFormat": "Warning et Error",
+          "queryType": "instant"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byFrameRefID",
+              "options": "A"
+            },
+            "properties": [
+              {
+                "id": "thresholds",
+                "value": {
+                  "mode": "absolute",
+                  "steps": [
+                    {
+                      "color": "green",
+                      "value": null
+                    },
+                    {
+                      "color": "red",
+                      "value": 1
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "background",
+        "graphMode": "none",
+        "textMode": "value_and_name",
+        "orientation": "horizontal"
+      }
+    },
+    {
+      "id": 20,
+      "type": "text",
+      "title": "Kyverno (contrôle d'admission) : non installé",
+      "description": "Encart d'information, sans requête. Vérifié le 2026-12-06 à 16:19 UTC : aucun pod, aucune release Helm, aucune CRD Kyverno, aucune série kyverno_* dans Mimir.",
+      "gridPos": {
+        "x": 6,
+        "y": 1,
+        "w": 6,
+        "h": 9
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "### 🟠 Non installé\n\n**Aucun rejet ne peut être mesuré** : Kyverno n'est pas déployé dans le cluster `tiko`.\n\nVérifié le **2026-12-06 à 16:19 UTC** :\n- `kubectl get pods -A` : aucun pod Kyverno ;\n- `helm list -A` : aucune release ;\n- aucune CRD Kyverno ;\n- Mimir : 0 série `kyverno_*`.\n\nQuand Kyverno sera installé, ce cadre sera remplacé par « Rejets Kyverno » (`kyverno_policy_results_total`, résultat en échec)."
+      }
+    },
+    {
+      "id": 21,
+      "type": "text",
+      "title": "Pipeline : saisie manuelle, non alimenté automatiquement",
+      "description": "Saisie manuelle, sans aucune requête ni appel réseau vers GitHub. Source : docs/observabilite/schemas/rendu-final.md, section 3 (API publique GitHub lue le 2026-12-06 à 13:40 UTC). À ressaisir à chaque mise à jour.",
+      "gridPos": {
+        "x": 12,
+        "y": 1,
+        "w": 12,
+        "h": 9
+      },
+      "options": {
+        "mode": "markdown",
+        "content": "**Chiffres relevés le 2026-12-06 à 13:40 UTC** (API publique GitHub, dépôt `laamri/SafeOps-`). Saisie manuelle : ce cadre ne se met **pas** à jour tout seul.\n\n| | Workflow | Exécutions lues | Résultat |\n|---|---|---|---|\n| 🔴 | `CI` (`ci.yml`) | 137 (11-11 → 12-06) | 110 échecs, 27 annulées, **0 réussite** |\n| 🔴 | Dernier `CI` | 12-06 13:26 | `mvn verify` en échec : appointment-, queue-, platform-service |\n| 🟠 | `CD` (`cd.yml`) | 2 `skipped` (`laamri`) ; 2 manuelles (`QuantumByte2007`, 11-29) | `publish` réussi une fois (5 images) ; `deploy` **jamais exécuté** |\n| 🟢 | `ci-dev.yml` (branche `feature1`) | 38 (11-29 → 12-02) | 25 réussies, 13 échecs |\n\nCI faisant foi : **à confirmer** avec l'Axe 1. GitLab CI : non consultable."
+      }
+    },
+    {
+      "id": 1,
+      "type": "row",
+      "title": "Falco (appels système)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 10,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Événements Falco (période)",
+      "gridPos": {
+        "x": 0,
+        "y": 11,
+        "w": 6,
+        "h": 6
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (priority) (count_over_time({source=\"syscall\", k8s_ns_name=~\"$namespace\"}[$__range]))",
+          "legendFormat": "{{priority}}",
+          "queryType": "instant"
+        }
+      ],
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "value"
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Événements Falco par règle",
+      "gridPos": {
+        "x": 6,
+        "y": 11,
+        "w": 18,
+        "h": 6
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (rule) (count_over_time({source=\"syscall\", k8s_ns_name=~\"$namespace\"}[5m]))",
+          "legendFormat": "{{rule}}"
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "timeseries",
+      "title": "Événements Falco par pod",
+      "description": "Nombre d'événements Falco par pod (5 min). Les événements sans pod (hôte, nœud kind) n'apparaissent pas : le filtre namespace les exclut.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 17,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "custom": {
+            "drawStyle": "bars",
+            "fillOpacity": 60,
+            "stacking": {
+              "mode": "normal"
+            }
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "legendFormat": "{{k8s_pod_name}}",
+          "expr": "sum by (k8s_pod_name) (count_over_time({source=\"syscall\", k8s_ns_name=~\"$namespace\"}[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 17,
+      "type": "table",
+      "title": "Règles × pods (période affichée)",
+      "description": "Qui a déclenché quoi : une ligne par couple règle / pod, avec la priorité, triée par nombre d'événements.",
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 17,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "options": {
+        "showHeader": true,
+        "sortBy": [
+          {
+            "displayName": "Événements",
+            "desc": true
+          }
+        ]
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "queryType": "instant",
+          "instant": true,
+          "expr": "sum by (rule, priority, k8s_ns_name, k8s_pod_name) (count_over_time({source=\"syscall\", k8s_ns_name=~\"$namespace\"}[$__range]))"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "labelsToFields",
+          "options": {
+            "mode": "columns"
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "renameByName": {
+              "rule": "Règle",
+              "priority": "Priorité",
+              "k8s_ns_name": "Namespace",
+              "k8s_pod_name": "Pod",
+              "Value": "Événements",
+              "Value #A": "Événements"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "logs",
+      "title": "Événements Falco Warning et plus",
+      "gridPos": {
+        "x": 0,
+        "y": 25,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{source=\"syscall\", k8s_ns_name=~\"$namespace\", priority=~\"Warning|Error|Critical|Alert|Emergency\"}"
+        }
+      ],
+      "description": "Les mêmes événements arrivent dans Wazuh (règles 100100 à 100112).",
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending"
+      }
+    },
+    {
+      "id": 5,
+      "type": "row",
+      "title": "Identité (Keycloak)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 33,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Événements Keycloak par type (5 min)",
+      "gridPos": {
+        "x": 0,
+        "y": 34,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (kc_event) (increase(loki_process_custom_keycloak_events_total{kc_event!=\"\"}[5m]))",
+          "legendFormat": "{{kc_event}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Actions d'administration Keycloak (5 min)",
+      "gridPos": {
+        "x": 12,
+        "y": 34,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (kc_admin_op) (increase(loki_process_custom_keycloak_events_total{kc_admin_op!=\"\"}[5m]))",
+          "legendFormat": "{{kc_admin_op}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 8,
+      "type": "logs",
+      "title": "Échecs de connexion Keycloak",
+      "gridPos": {
+        "x": 0,
+        "y": 41,
+        "w": 24,
+        "h": 7
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{namespace=~\".+\", namespace=~\"$namespace\"} |= \"org.keycloak.events\" |= \"LOGIN_ERROR\""
+        }
+      ],
+      "description": "Wazuh : 100121 par échec, 100122 au-delà de 5 échecs en 60 s depuis la même IP.",
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending"
+      }
+    },
+    {
+      "id": 9,
+      "type": "row",
+      "title": "Accès API (401 / 403)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 48,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Réponses 401 et 403 par service (5 min)",
+      "gridPos": {
+        "x": 0,
+        "y": 49,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (job, http_response_status_code) (increase(http_server_request_duration_seconds_count{job=~\"(${namespace:regex})/.*\", http_response_status_code=~\"401|403\"}[5m]))",
+          "legendFormat": "{{job}} {{http_response_status_code}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 11,
+      "type": "logs",
+      "title": "Requêtes rejetées par le filtre JWT",
+      "gridPos": {
+        "x": 12,
+        "y": 49,
+        "w": 12,
+        "h": 7
+      },
+      "datasource": {
+        "type": "loki",
+        "uid": "loki"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{namespace=~\".+\", namespace=~\"$namespace\"} |~ `JwtAuthenticationFilter\\s*: rejected`"
+        }
+      ],
+      "description": "Journalisées en DEBUG par la gateway. Wazuh : 100130, 100131 au-delà de 20 en 5 min.",
+      "options": {
+        "showTime": true,
+        "wrapLogMessage": true,
+        "sortOrder": "Descending"
+      }
+    },
+    {
+      "id": 12,
+      "type": "row",
+      "title": "Santé de la chaîne de sécurité",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 56,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "Falcosidekick : envois en échec (1 h)",
+      "gridPos": {
+        "x": 0,
+        "y": 57,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (destination) (increase(falcosecurity_falcosidekick_outputs_total{status=\"error\"}[1h]))",
+          "legendFormat": "{{destination}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "red",
+                "value": 1
+              }
+            ]
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ]
+        },
+        "colorMode": "background"
+      }
+    },
+    {
+      "id": 14,
+      "type": "timeseries",
+      "title": "Falcosidekick : envois par sortie",
+      "gridPos": {
+        "x": 8,
+        "y": 57,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (destination, status) (increase(falcosecurity_falcosidekick_outputs_total[5m]))",
+          "legendFormat": "{{destination}} {{status}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    },
+    {
+      "id": 15,
+      "type": "timeseries",
+      "title": "Alloy → Wazuh : lignes de sécurité envoyées",
+      "gridPos": {
+        "x": 16,
+        "y": 57,
+        "w": 8,
+        "h": 5
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "mimir"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum (increase(otelcol_exporter_sent_log_records_total{component_id=~\".*syslog.*\"}[5m]))",
+          "legendFormat": "envoyées"
+        },
+        {
+          "refId": "B",
+          "expr": "sum (increase(otelcol_exporter_send_failed_log_records_total{component_id=~\".*syslog.*\"}[5m]))",
+          "legendFormat": "en échec"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      }
+    }
+  ]
+}

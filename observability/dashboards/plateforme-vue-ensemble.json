@@ -1,0 +1,97 @@
+{
+  "uid": "plateforme-vue-ensemble",
+  "title": "Plateforme - vue d'ensemble",
+  "tags": ["plateforme", "convention"],
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "refresh": "1m",
+  "time": { "from": "now-1h", "to": "now" },
+  "templating": {
+    "list": [
+      {
+        "name": "namespace",
+        "label": "Namespace",
+        "type": "query",
+        "datasource": { "type": "prometheus", "uid": "mimir" },
+        "query": { "query": "label_values(kube_pod_info, namespace)", "refId": "ns" },
+        "definition": "label_values(kube_pod_info, namespace)",
+        "regex": "/^(?!kube-|local-path-storage$).*/",
+        "includeAll": true,
+        "allValue": ".*",
+        "multi": true,
+        "refresh": 2,
+        "sort": 1,
+        "current": { "text": ["tiko"], "value": ["tiko"] }
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Pods Ready / pods",
+      "gridPos": { "x": 0, "y": 0, "w": 6, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "targets": [
+        { "refId": "A", "legendFormat": "Ready", "expr": "sum(kube_pod_status_ready{condition=\"true\", namespace=~\"$namespace\"})" },
+        { "refId": "B", "legendFormat": "Pods (Running ou Pending)", "expr": "sum(kube_pod_status_phase{phase=~\"Running|Pending\", namespace=~\"$namespace\"})" }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Redémarrages de conteneurs (sur 1 h glissante)",
+      "gridPos": { "x": 6, "y": 0, "w": 18, "h": 5 },
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "targets": [
+        { "refId": "A", "legendFormat": "{{namespace}}/{{pod}}", "expr": "sum by (namespace, pod) (increase(kube_pod_container_status_restarts_total{namespace=~\"$namespace\"}[1h]))" }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Mémoire par pod (working set)",
+      "gridPos": { "x": 0, "y": 5, "w": 24, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "legendFormat": "{{namespace}}/{{pod}}", "expr": "sum by (namespace, pod) (container_memory_working_set_bytes{namespace=~\"$namespace\", container!=\"\"})" }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Requêtes HTTP par service (agent OpenTelemetry)",
+      "gridPos": { "x": 0, "y": 13, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "legendFormat": "{{job}}", "expr": "sum by (job) (rate(http_server_request_duration_seconds_count{job=~\"(${namespace:regex})/.*\"}[5m]))" }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Erreurs HTTP 5xx par service",
+      "description": "0 quand un service répond sans aucune erreur 5xx.",
+      "gridPos": { "x": 12, "y": 13, "w": 12, "h": 8 },
+      "datasource": { "type": "prometheus", "uid": "mimir" },
+      "fieldConfig": { "defaults": { "unit": "reqps" }, "overrides": [] },
+      "targets": [
+        { "refId": "A", "legendFormat": "{{job}}", "expr": "sum by (job) (rate(http_server_request_duration_seconds_count{job=~\"(${namespace:regex})/.*\", http_response_status_code=~\"5..\"}[5m])) or (sum by (job) (rate(http_server_request_duration_seconds_count{job=~\"(${namespace:regex})/.*\"}[5m])) * 0)" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "logs",
+      "title": "Logs (avertissements et erreurs)",
+      "gridPos": { "x": 0, "y": 21, "w": 24, "h": 10 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending", "enableLogDetails": true },
+      "targets": [
+        { "refId": "A", "expr": "{namespace=~\".+\", namespace=~\"$namespace\"} |~ \"(?i)(warn|error|exception)\"" }
+      ]
+    }
+  ]
+}
