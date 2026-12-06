@@ -1,0 +1,155 @@
+# Wazuh agent (CYBER-607): one agent per Kubernetes node (DaemonSet), enrolled with the Wazuh manager of the Docker
+# Compose stack (single-node-wazuh.manager-1, 172.20.0.3 on the Docker network "kind", ports 1515 enrolment, 1514 events).
+#   - FIM (syscheck), real time, limited to the node's /etc, /usr/bin and /usr/sbin, mounted read-only under /host.
+#   - Log collection: every container log of the node (/var/log/pods, read-only), except this agent's own logs.
+#   - No Active Response, no rootcheck, no SCA, no inventory (syscollector): out of scope for now.
+# Version pinned to the manager's (4.14.11), image pinned by digest. Apply: make wazuh-agent (from observability/).
+#
+# Enrolment: the manager accepts enrolment without a password (ossec.conf <auth><use_password>no</use_password>, read
+# on 2026-12-06), so there is no enrolment key here. If a password is set one day, create a Secret by hand (never in
+# Git) and mount it as /wazuh-config-mount/etc/authd.pass.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: wazuh-agent
+  labels: { app.kubernetes.io/part-of: siem }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: wazuh-agent-config
+  namespace: wazuh-agent
+data:
+  # CHANGE_* markers are replaced at start by the image's /etc/cont-init.d/0-wazuh-init from the WAZUH_* variables.
+  ossec.conf: |
+    <ossec_config>
+      <client>
+        <server>
+          <address>CHANGE_MANAGER_IP</address>
+          <port>CHANGE_MANAGER_PORT</port>
+          <protocol>tcp</protocol>
+        </server>
+        <notify_time>20</notify_time>
+        <time-reconnect>60</time-reconnect>
+        <auto_restart>yes</auto_restart>
+        <crypto_method>aes</crypto_method>
+        <enrollment>
+          <enabled>yes</enabled>
+          <manager_address>CHANGE_ENROLL_IP</manager_address>
+          <port>CHANGE_ENROLL_PORT</port>
+          <agent_name>CHANGE_AGENT_NAME</agent_name>
+          <groups>CHANGE_AGENT_GROUP</groups>
+        </enrollment>
+      </client>
+
+      <client_buffer>
+        <disabled>no</disabled>
+        <queue_size>5000</queue_size>
+        <events_per_second>500</events_per_second>
+      </client_buffer>
+
+      <!-- File integrity monitoring of the node, limited to three directories (host paths seen under /host). -->
+      <syscheck>
+        <disabled>no</disabled>
+        <frequency>43200</frequency>
+        <scan_on_start>yes</scan_on_start>
+        <alert_new_files>yes</alert_new_files>
+        <directories realtime="yes" check_all="yes" report_changes="no">/host/etc</directories>
+        <directories realtime="yes" check_all="yes">/host/usr/bin,/host/usr/sbin</directories>
+        <!-- files rewritten by the container runtime or by kind at every pod or node start: noise, not tampering -->
+        <ignore>/host/etc/mtab</ignore>
+        <ignore>/host/etc/hosts</ignore>
+        <ignore>/host/etc/hostname</ignore>
+        <ignore>/host/etc/resolv.conf</ignore>
+        <skip_nfs>yes</skip_nfs>
+      </syscheck>
+
+      <rootcheck><disabled>yes</disabled></rootcheck>
+      <sca><enabled>no</enabled></sca>
+      <wodle name="syscollector"><disabled>yes</disabled></wodle>
+      <wodle name="cis-cat"><disabled>yes</disabled></wodle>
+      <wodle name="osquery"><disabled>yes</disabled></wodle>
+
+      <!-- Container logs of the node (CRI format: time, stream, flag, message). The agent's own logs are excluded
+           so that it does not forward its own output in a loop. -->
+      <localfile>
+        <log_format>syslog</log_format>
+        <location>/host/var/log/pods/*/*/*.log</location>
+        <exclude>/host/var/log/pods/wazuh-agent_*/*/*.log</exclude>
+      </localfile>
+
+      <!-- No Active Response for now. -->
+      <active-response>
+        <disabled>yes</disabled>
+      </active-response>
+
+      <logging>
+        <log_format>plain</log_format>
+      </logging>
+    </ossec_config>
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: wazuh-agent
+  namespace: wazuh-agent
+  labels: { app: wazuh-agent }
+spec:
+  selector:
+    matchLabels: { app: wazuh-agent }
+  template:
+    metadata:
+      labels: { app: wazuh-agent }
+      # not a JVM: opt out of the OpenTelemetry Java injection (only namespace tiko is annotated, kept for safety)
+      annotations: { instrumentation.opentelemetry.io/inject-java: "false" }
+    spec:
+      automountServiceAccountToken: false   # the agent never talks to the Kubernetes API
+      enableServiceLinks: false
+      terminationGracePeriodSeconds: 20
+      tolerations:
+        - { key: node-role.kubernetes.io/control-plane, operator: Exists, effect: NoSchedule }
+      containers:
+        - name: wazuh-agent
+          image: wazuh/wazuh-agent:4.14.11@sha256:24b5a0e2352e993ef2ef928c43964625dae12a3a39521feaefbffee419955554
+          imagePullPolicy: IfNotPresent
+          env:
+            - { name: NODE_NAME, valueFrom: { fieldRef: { fieldPath: spec.nodeName } } }
+            - { name: WAZUH_MANAGER_SERVER, value: "172.20.0.3" }
+            - { name: WAZUH_MANAGER_PORT, value: "1514" }
+            - { name: WAZUH_REGISTRATION_SERVER, value: "172.20.0.3" }
+            - { name: WAZUH_REGISTRATION_PORT, value: "1515" }
+            # one agent per node, named after the node: a restarted pod keeps the same agent name
+            - { name: WAZUH_AGENT_NAME, value: "k8s-$(NODE_NAME)" }
+            - { name: WAZUH_AGENT_GROUP, value: "default" }
+          # Privileges, each one needed (no "privileged", no host network, no host PID):
+          #   runAsUser 0      the image's init (s6-overlay) and wazuh-syscheckd / wazuh-logcollector run as root, to read
+          #                    root-only files of the node (/etc/shadow is hashed, never read into a log; pod logs are 0640)
+          #   CHOWN, FOWNER    the init sets the owner and mode of /var/ossec files inside the container
+          #   DAC_OVERRIDE     read node files whatever their mode (same reason as root)
+          #   SETUID, SETGID   the Wazuh daemons drop from root to the "wazuh" user (agentd, execd)
+          #   KILL             s6 and wazuh-control stop the daemons (signals to processes of another user)
+          # allowPrivilegeEscalation false: no setuid binary can raise privileges (the drop above still works).
+          securityContext:
+            runAsUser: 0
+            privileged: false
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+              add: [CHOWN, FOWNER, DAC_OVERRIDE, SETUID, SETGID, KILL]
+            seccompProfile: { type: RuntimeDefault }
+          resources:
+            requests: { cpu: 20m, memory: 64Mi }
+            limits: { memory: 384Mi }
+          volumeMounts:
+            - { name: config, mountPath: /wazuh-config-mount/etc/ossec.conf, subPath: ossec.conf, readOnly: true }
+            # node paths, all read-only: FIM on three directories only, logs of the pods
+            - { name: host-etc, mountPath: /host/etc, readOnly: true }
+            - { name: host-usr-bin, mountPath: /host/usr/bin, readOnly: true }
+            - { name: host-usr-sbin, mountPath: /host/usr/sbin, readOnly: true }
+            - { name: host-pod-logs, mountPath: /host/var/log/pods, readOnly: true }
+      volumes:
+        - { name: config, configMap: { name: wazuh-agent-config } }
+        - { name: host-etc, hostPath: { path: /etc, type: Directory } }
+        - { name: host-usr-bin, hostPath: { path: /usr/bin, type: Directory } }
+        - { name: host-usr-sbin, hostPath: { path: /usr/sbin, type: Directory } }
+        - { name: host-pod-logs, hostPath: { path: /var/log/pods, type: Directory } }

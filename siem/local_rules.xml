@@ -1,9 +1,199 @@
+<!--
+  Tiko local rules (Axe 4). Copied into the Wazuh manager at /var/ossec/etc/rules/local_rules.xml.
+  Each rule is documented in siem/README.md (objective, source, MITRE, level, how to test).
+  Rules match on patterns (Falco rule names, Keycloak event types, log patterns), never on a service name.
+  Ids: 100100-100119 Falco, 100120-100129 Keycloak, 100130-100139 api-gateway.
+-->
+
 <group name="local,falco,">
-  <rule id="100100" level="12">
-    <match>Terminal shell in container</match>
-    <description>Falco: shell opened in a container</description>
-    <mitre>
-      <id>T1059</id>
-    </mitre>
+
+  <!-- Base: every Falco event decoded by the "falco" decoder (Notice and above reach Wazuh) -->
+  <rule id="100101" level="3">
+    <decoded_as>falco</decoded_as>
+    <field name="rule">\.+</field>
+    <description>Falco: $(rule) ($(priority))</description>
   </rule>
+
+  <!-- SIEM chain health: event posted by observability/scripts/siem-chain-check.sh (rule "SIEM chain health check",
+       priority Debug, so Discord filters it out) or the Falcosidekick POST /test ("Test rule", which Falcosidekick
+       always sends to Discord whatever minimumpriority says) -->
+  <rule id="100113" level="3">
+    <if_sid>100101</if_sid>
+    <field name="rule" type="pcre2">^(SIEM chain health check|Test rule)$</field>
+    <description>SIEM chain health: test event received ($(rule))</description>
+    <group>siem_health,</group>
+  </rule>
+
+  <!-- UC2: interactive shell in a container -->
+  <rule id="100100" level="12">
+    <if_sid>100101</if_sid>
+    <field name="rule">^Terminal shell in container$</field>
+    <description>Falco: shell opened in a container (namespace $(output_fields.k8s.ns.name))</description>
+    <mitre><id>T1059</id></mitre>
+  </rule>
+
+  <!-- UC2: unexpected execution (untrusted shell, new binary, memory execution) -->
+  <rule id="100102" level="12">
+    <if_sid>100101</if_sid>
+    <field name="rule" type="pcre2">^(Run shell untrusted|System user interactive|Drop and execute new binary in container|Execution from /dev/shm|Fileless execution via memfd_create)$</field>
+    <description>Falco: unexpected execution in a container: $(rule)</description>
+    <mitre><id>T1059</id><id>T1105</id></mitre>
+  </rule>
+
+  <!-- UC6: sensitive file read (shadow, credentials) -->
+  <rule id="100103" level="12">
+    <if_sid>100101</if_sid>
+    <field name="rule" type="pcre2">^(Read sensitive file untrusted|Read sensitive file trusted after startup|Directory traversal monitored file read)$</field>
+    <description>Falco: sensitive file read in a container: $(rule)</description>
+    <mitre><id>T1003.008</id></mitre>
+  </rule>
+
+  <!-- UC6: search for private keys, passwords or cloud credentials -->
+  <rule id="100104" level="10">
+    <if_sid>100101</if_sid>
+    <field name="rule" type="pcre2">^(Search Private Keys or Passwords|Find AWS Credentials)$</field>
+    <description>Falco: secret search in a container: $(rule)</description>
+    <mitre><id>T1552.001</id></mitre>
+  </rule>
+
+  <!-- UC8: Kubernetes API contacted from a container -->
+  <rule id="100105" level="10">
+    <if_sid>100101</if_sid>
+    <field name="rule">^Contact K8S API Server From Container$</field>
+    <description>Falco: Kubernetes API contacted from a container</description>
+    <mitre><id>T1613</id></mitre>
+  </rule>
+
+  <!-- UC8: network tool, reverse shell, raw socket -->
+  <rule id="100106" level="12">
+    <if_sid>100101</if_sid>
+    <field name="rule" type="pcre2">^(Netcat Remote Code Execution in Container|Redirect STDOUT/STDIN to Network Connection in Container|Packet socket created in container|Disallowed SSH Connection Non Standard Port)$</field>
+    <description>Falco: network tool or reverse shell in a container: $(rule)</description>
+    <mitre><id>T1059.004</id><id>T1095</id></mitre>
+  </rule>
+
+  <!-- UC8: log clearing -->
+  <rule id="100107" level="12">
+    <if_sid>100101</if_sid>
+    <field name="rule">^Clear Log Activities$</field>
+    <description>Falco: logs cleared in a container</description>
+    <mitre><id>T1070.002</id></mitre>
+  </rule>
+
+  <!-- UC5 (without FIM): link created over a sensitive file -->
+  <rule id="100108" level="10">
+    <if_sid>100101</if_sid>
+    <field name="rule" type="pcre2">^Create (Symlink|Hardlink) Over Sensitive Files$</field>
+    <description>Falco: link created over a sensitive file: $(rule)</description>
+    <mitre><id>T1222.002</id></mitre>
+  </rule>
+
+  <!-- UC5 (without FIM): bulk data removal -->
+  <rule id="100109" level="12">
+    <if_sid>100101</if_sid>
+    <field name="rule">^Remove Bulk Data from Disk$</field>
+    <description>Falco: bulk data removal in a container</description>
+    <mitre><id>T1485</id></mitre>
+  </rule>
+
+  <!-- UC4: privileged container used to escape to the host -->
+  <rule id="100110" level="14">
+    <if_sid>100101</if_sid>
+    <field name="rule" type="pcre2">^(Debugfs Launched in Privileged Container|Detect release_agent File Container Escapes|Linux Kernel Module Injection Detected)$</field>
+    <description>Falco: container escape attempt: $(rule)</description>
+    <mitre><id>T1611</id></mitre>
+  </rule>
+
+  <!-- UC4: process injection -->
+  <rule id="100111" level="10">
+    <if_sid>100101</if_sid>
+    <field name="rule" type="pcre2">^PTRACE (attached to process|anti-debug attempt)$</field>
+    <description>Falco: process injection or anti-debug: $(rule)</description>
+    <mitre><id>T1055.008</id></mitre>
+  </rule>
+
+  <!-- UC4: privileged pod started outside the platform namespaces (Tiko Falco rule, values/falco.yaml) -->
+  <rule id="100114" level="12">
+    <if_sid>100101</if_sid>
+    <field name="rule" type="pcre2">^Privileged container started in workload namespace$</field>
+    <description>Falco: privileged container started: $(rule)</description>
+    <mitre><id>T1610</id><id>T1611</id></mitre>
+  </rule>
+
+  <!-- UC5 (without FIM): sensitive file opened for writing in a workload container (Tiko Falco rule) -->
+  <rule id="100115" level="12">
+    <if_sid>100101</if_sid>
+    <field name="rule" type="pcre2">^Write to sensitive file in workload container$</field>
+    <description>Falco: sensitive file modified: $(rule)</description>
+    <mitre><id>T1098</id><id>T1565.001</id></mitre>
+  </rule>
+
+  <!-- Password hashes (/etc/shadow, /etc/gshadow) read in a workload container (Tiko Falco rule) -->
+  <rule id="100116" level="12">
+    <if_sid>100101</if_sid>
+    <field name="rule" type="pcre2">^Read shadow file in workload container$</field>
+    <description>Falco: password hash file read in a container: $(rule)</description>
+    <mitre><id>T1003.008</id></mitre>
+  </rule>
+
+  <!-- Any other Falco event of priority Error or above (rule not covered above) -->
+  <rule id="100112" level="10">
+    <if_sid>100101</if_sid>
+    <field name="priority" type="pcre2">^(Emergency|Alert|Critical|Error)$</field>
+    <description>Falco: $(rule) ($(priority))</description>
+  </rule>
+
+</group>
+
+<group name="local,keycloak,authentication,">
+
+  <!-- Base: every Keycloak event line, not alerted -->
+  <rule id="100120" level="0">
+    <decoded_as>keycloak-events</decoded_as>
+    <description>Keycloak event</description>
+  </rule>
+
+  <!-- UC1: failed login -->
+  <rule id="100121" level="5">
+    <if_sid>100120</if_sid>
+    <field name="kc_event">^LOGIN_ERROR$</field>
+    <description>Keycloak: failed login (realm $(kc_realm), error $(kc_error))</description>
+    <mitre><id>T1110</id></mitre>
+    <group>authentication_failed,</group>
+  </rule>
+
+  <!-- UC1: brute force, 5 failures in 60 s from the same IP -->
+  <rule id="100122" level="10" frequency="5" timeframe="60">
+    <if_matched_sid>100121</if_matched_sid>
+    <same_srcip />
+    <description>Keycloak: brute force, 5 failed logins in 60 s from $(srcip)</description>
+    <mitre><id>T1110.001</id></mitre>
+    <group>authentication_failures,</group>
+  </rule>
+
+  <!-- UC7: administration action (roles, clients, users, realm settings) -->
+  <rule id="100123" level="8">
+    <if_sid>100120</if_sid>
+    <field name="kc_admin_op">\.+</field>
+    <description>Keycloak: admin action $(kc_admin_op) on $(kc_resource) (realm $(kc_realm))</description>
+    <mitre><id>T1098</id></mitre>
+  </rule>
+
+</group>
+
+<group name="local,api_gateway,web,">
+
+  <!-- UC3: request rejected by the JWT filter (401) -->
+  <rule id="100130" level="3">
+    <decoded_as>jwt-rejected</decoded_as>
+    <description>Gateway: request rejected (401) $(protocol) $(url)</description>
+  </rule>
+
+  <!-- UC3: burst of rejected requests, more than 20 in 5 min (the log carries no client IP) -->
+  <rule id="100131" level="8" frequency="20" timeframe="300">
+    <if_matched_sid>100130</if_matched_sid>
+    <description>Gateway: burst of rejected requests (20 in 5 min)</description>
+    <mitre><id>T1110</id><id>T1190</id></mitre>
+  </rule>
+
 </group>

@@ -2,7 +2,7 @@ include versions.env
 
 NS := monitoring
 .DEFAULT_GOAL := status
-.PHONY: install dashboards otel otel-inject exporters status uninstall
+.PHONY: install dashboards otel otel-inject exporters wazuh-agent status uninstall
 
 install:
 	kubectl create namespace $(NS) --dry-run=client -o yaml | kubectl apply -f -
@@ -40,6 +40,10 @@ otel:
 # metrics exporters for the data services of namespace tiko (they read the existing Secret tiko-env, created by Hiba)
 exporters:
 	kubectl apply -f exporters/postgres-exporter.yaml
+
+# Wazuh agent on every node (FIM of /etc, /usr/bin, /usr/sbin; pod logs), enrolled with the Compose manager 172.20.0.3
+wazuh-agent:
+	kubectl apply -f security/wazuh-agent.yaml
 
 # every pod created in namespace tiko gets the Java agent of Instrumentation tiko-java, without a list of services;
 # a non-JVM pod opts out with the pod template annotation instrumentation.opentelemetry.io/inject-java: "false" (see k8s-local/apps.yaml).

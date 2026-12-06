@@ -1,0 +1,84 @@
+<!--
+  Tiko local decoders (Axe 4). Copied into the Wazuh manager at /var/ossec/etc/decoders/local_decoder.xml.
+  Documentation: siem/README.md.
+
+  Every parent decoder matches on a text pattern (prematch), not on the syslog header: Falcosidekick sends an
+  ISO8601 header that the Wazuh pre-decoder does not parse, and Alloy sends RFC3164. Matching on the text works
+  for both. No service name: Keycloak and the gateway are recognised by their log pattern.
+-->
+
+<!-- Falco events forwarded by Falcosidekick (syslog 514/UDP, JSON body after "Falco[1]: ") -->
+<decoder name="falco">
+  <prematch type="pcre2">Falco\[\d+\]: (?=\{)</prematch>
+  <plugin_decoder offset="after_prematch">JSON_Decoder</plugin_decoder>
+</decoder>
+
+<!-- Keycloak events (login and admin) from the pod logs, forwarded by alloy-node (appname tiko-logs) -->
+<decoder name="keycloak-events">
+  <prematch>[org.keycloak.events]</prematch>
+</decoder>
+
+<decoder name="keycloak-events-fields">
+  <parent>keycloak-events</parent>
+  <regex type="pcre2"> type="([A-Z_]+)"</regex>
+  <order>kc_event</order>
+</decoder>
+
+<decoder name="keycloak-events-fields">
+  <parent>keycloak-events</parent>
+  <regex type="pcre2">operationType="([A-Z_]+)"</regex>
+  <order>kc_admin_op</order>
+</decoder>
+
+<decoder name="keycloak-events-fields">
+  <parent>keycloak-events</parent>
+  <regex type="pcre2">realmName="([^"]*)"</regex>
+  <order>kc_realm</order>
+</decoder>
+
+<decoder name="keycloak-events-fields">
+  <parent>keycloak-events</parent>
+  <regex type="pcre2">clientId="([^"]*)"</regex>
+  <order>kc_client</order>
+</decoder>
+
+<decoder name="keycloak-events-fields">
+  <parent>keycloak-events</parent>
+  <regex type="pcre2">userId="?([^",]*)</regex>
+  <order>dstuser</order>
+</decoder>
+
+<decoder name="keycloak-events-fields">
+  <parent>keycloak-events</parent>
+  <regex type="pcre2">ipAddress="?([^",]*)</regex>
+  <order>srcip</order>
+</decoder>
+
+<decoder name="keycloak-events-fields">
+  <parent>keycloak-events</parent>
+  <regex type="pcre2">error="([^"]*)"</regex>
+  <order>kc_error</order>
+</decoder>
+
+<decoder name="keycloak-events-fields">
+  <parent>keycloak-events</parent>
+  <regex type="pcre2">resourceType="([^"]*)"</regex>
+  <order>kc_resource</order>
+</decoder>
+
+<!-- Requests rejected by a JWT filter (401), logged at DEBUG by the api-gateway, forwarded by alloy-node -->
+<decoder name="jwt-rejected">
+  <prematch type="pcre2">JwtAuthenticationFilter\s+: rejected </prematch>
+</decoder>
+
+<decoder name="jwt-rejected-fields">
+  <parent>jwt-rejected</parent>
+  <regex type="pcre2">\[([0-9a-f]{32}),[0-9a-f]{16}\]</regex>
+  <order>trace_id</order>
+</decoder>
+
+<decoder name="jwt-rejected-fields">
+  <parent>jwt-rejected</parent>
+  <regex type="pcre2">: rejected (\S+) (\S+): (.*)$</regex>
+  <order>protocol, url, reason</order>
+</decoder>
