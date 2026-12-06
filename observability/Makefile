@@ -2,7 +2,7 @@ include versions.env
 
 NS := monitoring
 .DEFAULT_GOAL := status
-.PHONY: install dashboards otel otel-inject status uninstall
+.PHONY: install dashboards otel otel-inject exporters status uninstall
 
 install:
 	kubectl create namespace $(NS) --dry-run=client -o yaml | kubectl apply -f -
@@ -26,6 +26,10 @@ dashboards:
 
 otel:
 	kubectl apply -f otel/instrumentation.yaml
+
+# metrics exporters for the data services of namespace tiko (they read the existing Secret tiko-env, created by Hiba)
+exporters:
+	kubectl apply -f exporters/postgres-exporter.yaml
 
 # every pod created in namespace tiko gets the Java agent of Instrumentation tiko-java, without a list of services;
 # a non-JVM pod opts out with the pod template annotation instrumentation.opentelemetry.io/inject-java: "false" (see k8s-local/apps.yaml).
