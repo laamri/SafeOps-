@@ -1,8 +1,11 @@
+# Alert rules by convention: no service names. Applicative namespaces = every namespace except the Kubernetes
+# system ones and the platform namespaces below, so a new namespace or a new service is covered without editing this file.
+# The stack itself (namespace monitoring) has its own group.
 groups:
-  - name: kubernetes-pods
+  - name: kubernetes-workloads
     rules:
-      - alert: PodCrashLooping
-        expr: increase(kube_pod_container_status_restarts_total{namespace="tiko"}[15m]) > 3
+      - alert: PodRestartingOften
+        expr: increase(kube_pod_container_status_restarts_total{namespace!~"kube-.*|local-path-storage|monitoring|falco|opentelemetry-operator-system"}[15m]) > 3
         for: 5m
         labels:
           severity: warning
@@ -10,3 +13,103 @@ groups:
           summary: "Le pod {{ $labels.pod }} redémarre en boucle"
           description: "Le conteneur {{ $labels.container }} du pod {{ $labels.pod }} (namespace {{ $labels.namespace }}) a redémarré plus de 3 fois en 15 minutes."
 
+      - alert: PodCrashLooping
+        # a real CrashLoopBackOff restarts at most every 5 min (backoff cap), about 3 times in 15 min: PodRestartingOften
+        # (> 3 in 15 min) misses it. The waiting reason is read over 5 min because it flips while the container runs briefly.
+        # It must fire before PodNotReady and PodRestartingOften (for: 5m), which it inhibits (Alertmanager inhibit_rules).
+        # The waiting reason alone is too late: with the short first backoffs (10 s, 20 s, 40 s) and a 60 s scrape, it
+        # appeared 5.5 min after the start in the 2026-12-04 test. Second signal, visible after about 2 min: at least 3
+        # restarts in 5 min on a container that was not ready during that time.
+        expr: |
+          max by (namespace, pod, container) (
+            (max_over_time(kube_pod_container_status_waiting_reason{reason="CrashLoopBackOff", namespace!~"kube-.*|local-path-storage|monitoring|falco|opentelemetry-operator-system"}[5m]) == 1)
+            or
+            (
+              (increase(kube_pod_container_status_restarts_total{namespace!~"kube-.*|local-path-storage|monitoring|falco|opentelemetry-operator-system"}[5m]) >= 3)
+              and on (namespace, pod, container)
+              (min_over_time(kube_pod_container_status_ready{namespace!~"kube-.*|local-path-storage|monitoring|falco|opentelemetry-operator-system"}[5m]) == 0)
+            )
+          )
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Le pod {{ $labels.pod }} est en CrashLoopBackOff"
+          description: "Le conteneur {{ $labels.container }} du pod {{ $labels.pod }} (namespace {{ $labels.namespace }}) plante au démarrage en boucle depuis plus de 5 minutes. Voir ses logs dans Grafana."
+
+      - alert: PodNotReady
+        # Running/Pending pods only: a finished Job pod is never Ready and must not alert
+        expr: |
+          (max by (namespace, pod) (kube_pod_status_ready{condition="false", namespace!~"kube-.*|local-path-storage|monitoring|falco|opentelemetry-operator-system"}) == 1)
+          and on (namespace, pod)
+          (max by (namespace, pod) (kube_pod_status_phase{phase=~"Pending|Running|Unknown"}) == 1)
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Le pod {{ $labels.pod }} n'est pas Ready depuis plus de 5 minutes"
+          description: "Le pod {{ $labels.pod }} (namespace {{ $labels.namespace }}) ne reçoit plus de trafic : sonde readiness en échec ou démarrage bloqué."
+
+      - alert: DeploymentReplicasMissing
+        expr: |
+          (kube_deployment_spec_replicas{namespace!~"kube-.*|local-path-storage|monitoring|falco|opentelemetry-operator-system"}
+            - kube_deployment_status_replicas_available) > 0
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Le déploiement {{ $labels.deployment }} manque de réplicas disponibles"
+          description: "{{ $labels.namespace }}/{{ $labels.deployment }} : {{ $value }} réplica(s) voulu(s) non disponible(s) depuis 10 minutes."
+
+      # The service is down whatever the cause: scaled to 0, every pod crashing, image missing. The rule above
+      # misses a scale to 0 (wanted 0 - available 0 = 0) and waits 10 minutes.
+      - alert: DeploymentWithoutReplica
+        expr: |
+          kube_deployment_status_replicas_available{namespace!~"kube-.*|local-path-storage|monitoring|falco|opentelemetry-operator-system"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Le déploiement {{ $labels.deployment }} n'a plus aucun réplica disponible"
+          description: "{{ $labels.namespace }}/{{ $labels.deployment }} : aucun pod prêt depuis 1 minute (mis à 0 réplica, ou tous ses pods en échec). Le service ne répond plus."
+
+  - name: kubernetes-nodes
+    rules:
+      - alert: NodeDiskAlmostFull
+        expr: |
+          max by (instance, device, mountpoint) (
+            1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"}
+          ) > 0.85
+        for: 10m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Le disque {{ $labels.device }} du nœud {{ $labels.instance }} dépasse 85 %"
+          description: "{{ $labels.mountpoint }} est plein à {{ $value | humanizePercentage }}. Sous Docker Desktop, c'est aussi le disque de la VM WSL : vérifier l'espace libre sur C:."
+
+  - name: observability-stack
+    rules:
+      - alert: StackComponentUnavailable
+        # every workload of namespace monitoring (Mimir, Loki, Tempo, Alloy, Grafana and their helpers), not a list of names
+        expr: |
+          (kube_deployment_spec_replicas{namespace="monitoring"} - kube_deployment_status_replicas_available{namespace="monitoring"}) > 0
+          or (kube_statefulset_replicas{namespace="monitoring"} - kube_statefulset_status_replicas_ready{namespace="monitoring"}) > 0
+          or (kube_daemonset_status_desired_number_scheduled{namespace="monitoring"} - kube_daemonset_status_number_available{namespace="monitoring"}) > 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Un composant de la stack d'observabilité n'est plus disponible"
+          description: "{{ $labels.namespace }} : {{ $labels.deployment }}{{ $labels.statefulset }}{{ $labels.daemonset }} a {{ $value }} réplica(s) indisponible(s) depuis 5 minutes."
+
+      - alert: StackScrapeMissing
+        # Alloy scrapes these two jobs: if their series stop, collection (Alloy) or the exporter is down
+        expr: |
+          absent_over_time(up{job="kube-state-metrics"}[5m]) or absent_over_time(up{job="node-exporter"}[5m])
+          or up{job=~"kube-state-metrics|node-exporter"} == 0
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "La collecte des métriques est interrompue"
+          description: "Plus de mesures récentes pour {{ $labels.job }} : vérifier Alloy et l'exporteur. Mimir évalue lui-même ces règles : s'il tombe, aucune alerte ne part."

@@ -1,0 +1,12 @@
+# Alertmanager inhibition rules (source of truth, versioned). Merged into the fallback.yaml key of the Secret
+# mimir-alertmanager-config by observability/scripts/alertmanager-inhibit.sh, because that Secret also holds the
+# Discord webhook and is created outside Helm.
+# Convention: matched by alert name and by the labels namespace and pod, never by a service name.
+inhibit_rules:
+  # a pod in CrashLoopBackOff is also not Ready and restarts often: one Discord message (PodCrashLooping) instead
+  # of three. PodCrashLooping waits 2 min (the others 5 min) so it is active first.
+  - source_matchers:
+      - alertname="PodCrashLooping"
+    target_matchers:
+      - alertname=~"PodNotReady|PodRestartingOften"
+    equal: [namespace, pod]

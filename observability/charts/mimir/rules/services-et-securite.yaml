@@ -1,0 +1,139 @@
+# Service, data-store and security alerts, by convention: grouped by job (= <namespace>/<service>, set by the
+# OpenTelemetry agent), by container image technology or by label, never by a service name.
+# Thresholds are first proposals for the alert catalogue (open decision): adjust them here.
+groups:
+  - name: services-red
+    rules:
+      - alert: ServiceHighErrorRate
+        # 5xx share over 5 min, only when the service has real traffic (more than 0.05 request per second)
+        expr: |
+          (
+            sum by (job) (rate(http_server_request_duration_seconds_count{http_response_status_code=~"5.."}[5m]))
+            / sum by (job) (rate(http_server_request_duration_seconds_count[5m]))
+          ) > 0.05
+          and sum by (job) (rate(http_server_request_duration_seconds_count[5m])) > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Taux d'erreurs 5xx élevé sur {{ $labels.job }}"
+          description: "{{ $value | humanizePercentage }} des requêtes de {{ $labels.job }} répondent en 5xx depuis 5 minutes."
+
+      - alert: ServiceHighLatencyP95
+        # health probes excluded by route pattern
+        expr: |
+          histogram_quantile(0.95,
+            sum by (job, le) (rate(http_server_request_duration_seconds_bucket{http_route!~"/actuator.*"}[5m]))
+          ) > 1
+        for: 10m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Latence p95 supérieure à 1 s sur {{ $labels.job }}"
+          description: "95 % des requêtes de {{ $labels.job }} prennent jusqu'à {{ $value | humanizeDuration }} depuis 10 minutes."
+
+      - alert: DatabasePoolSaturated
+        # JDBC pool of each Java service (OpenTelemetry agent metrics): waiting requests mean the pool is exhausted
+        expr: sum by (job) (db_client_connections_pending_requests) > 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Pool de connexions base de données saturé sur {{ $labels.job }}"
+          description: "{{ $value }} requête(s) attendent une connexion du pool depuis 5 minutes : base lente, indisponible ou pool trop petit."
+
+  - name: data-stores
+    rules:
+      - alert: DataStoreNotReady
+        # any container whose image is a database or message broker, in any namespace (technology, not service name)
+        expr: |
+          (kube_pod_container_status_ready == 0)
+          and on (namespace, pod, container)
+          kube_pod_container_info{image=~".*(postgres|rabbitmq|mysql|mariadb|mongo|redis|kafka).*"}
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Stockage ou messagerie indisponible : {{ $labels.namespace }}/{{ $labels.pod }}"
+          description: "Le conteneur {{ $labels.container }} (base de données ou broker) n'est pas Ready depuis 2 minutes. Les services qui en dépendent vont échouer."
+
+      - alert: DataStoreMissing
+        # the data-store pod disappeared (deleted, unschedulable): compares with the last hour
+        expr: |
+          count by (namespace) (kube_pod_container_info{image=~".*(postgres|rabbitmq|mysql|mariadb|mongo|redis|kafka).*"} offset 1h)
+          unless on (namespace)
+          count by (namespace) (kube_pod_container_info{image=~".*(postgres|rabbitmq|mysql|mariadb|mongo|redis|kafka).*"})
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Plus aucun conteneur de stockage ou de messagerie dans {{ $labels.namespace }}"
+          description: "Il y en avait un il y a une heure, il n'y en a plus aucun : pod supprimé ou impossible à planifier."
+
+  - name: security
+    rules:
+      - alert: UnauthorizedRequestBurst
+        # more than 20 responses 401 or 403 in 5 min for one service (UC3, metric side; Wazuh rule 100131 is the log side)
+        expr: sum by (job, http_response_status_code) (increase(http_server_request_duration_seconds_count{http_response_status_code=~"401|403"}[5m])) > 20
+        labels:
+          severity: warning
+          category: security
+        annotations:
+          summary: "Rafale de {{ $labels.http_response_status_code }} sur {{ $labels.job }}"
+          description: "{{ $value | printf \"%.0f\" }} réponses {{ $labels.http_response_status_code }} en 5 minutes : jetons invalides, scan ou client mal configuré."
+
+      - alert: KeycloakLoginFailures
+        # counted by alloy-node from the Keycloak event logs (UC1, metric side; Wazuh rule 100122 is per IP)
+        expr: sum (increase(loki_process_custom_keycloak_events_total{kc_event="LOGIN_ERROR"}[5m])) > 10
+        labels:
+          severity: warning
+          category: security
+        annotations:
+          summary: "Échecs de connexion Keycloak nombreux"
+          description: "{{ $value | printf \"%.0f\" }} échecs de connexion en 5 minutes, tous utilisateurs confondus. Voir Wazuh (règles 100121, 100122)."
+
+  - name: security-chain
+    rules:
+      - alert: FalcosidekickOutputErrors
+        # an output of Falcosidekick (syslog to Wazuh, Loki, Discord) fails: alerts are lost for that destination
+        expr: sum by (destination) (increase(falcosecurity_falcosidekick_outputs_total{status="error"}[10m])) > 0
+        labels:
+          severity: critical
+          category: security
+        annotations:
+          summary: "Falcosidekick n'arrive plus à envoyer vers {{ $labels.destination }}"
+          description: "{{ $value | printf \"%.0f\" }} envoi(s) en échec en 10 minutes. Pour syslog (Wazuh) : lancer observability/scripts/wazuh-kind-network.sh."
+
+      - alert: SecurityLogExportErrors
+        # alloy-node fails to send security log lines (Keycloak events, 401) to Wazuh
+        expr: sum by (component_id) (increase(otelcol_exporter_send_failed_log_records_total{component_id=~".*syslog.*"}[10m])) > 0
+        labels:
+          severity: critical
+          category: security
+        annotations:
+          summary: "Alloy n'arrive plus à envoyer les logs de sécurité vers Wazuh"
+          description: "{{ $value | printf \"%.0f\" }} ligne(s) perdue(s) en 10 minutes par {{ $labels.component_id }}."
+
+      - alert: SecurityComponentUnavailable
+        # every workload of namespace falco (Falco DaemonSet, Falcosidekick), not a list of names
+        expr: |
+          (kube_daemonset_status_desired_number_scheduled{namespace="falco"} - kube_daemonset_status_number_ready{namespace="falco"}) > 0
+          or (kube_deployment_spec_replicas{namespace="falco"} - kube_deployment_status_replicas_available{namespace="falco"}) > 0
+        for: 5m
+        labels:
+          severity: critical
+          category: security
+        annotations:
+          summary: "Composant de détection indisponible dans le namespace falco"
+          description: "Un DaemonSet ou Deployment du namespace falco n'a pas tous ses pods prêts depuis 5 minutes : des événements de sécurité ne sont plus vus."
+
+      - alert: FalcosidekickMetricsMissing
+        # the metric that proves the Falco -> Wazuh chain works is no longer collected
+        expr: absent(falcosecurity_falcosidekick_outputs_total) or absent(up{job=~"falco/.*"} == 1)
+        for: 15m
+        labels:
+          severity: warning
+          category: security
+        annotations:
+          summary: "Les métriques de Falcosidekick ne sont plus collectées"
+          description: "Sans elles, FalcosidekickOutputErrors ne peut plus rien détecter. Vérifier l'annotation prometheus.io/scrape du Service et alloy-cluster."
