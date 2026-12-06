@@ -14,6 +14,15 @@ resources:
   limits:
     memory: 384Mi
 
+# up to 5 minutes to start (plugins, database migrations) before the liveness probe can restart the pod
+startupProbe:
+  httpGet:
+    path: /healthz
+    port: grafana
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 30
+
 datasources:
   datasources.yaml:
     apiVersion: 1
@@ -29,11 +38,30 @@ datasources:
         type: loki
         access: proxy
         url: http://loki-gateway.monitoring.svc
+        jsonData:
+          # log line -> trace: the Java services print "[trace_id,span_id]" (LOGGING_PATTERN_CORRELATION in k8s-local/apps.yaml)
+          derivedFields:
+            - name: TraceID
+              matcherRegex: '\[([0-9a-f]{32}),[0-9a-f]{16}\]'
+              datasourceUid: tempo
+              url: '$${__value.raw}'   # $$ = a literal $ in a provisioning file
+              urlDisplayLabel: Voir la trace dans Tempo
       - name: Tempo
         uid: tempo
         type: tempo
         access: proxy
         url: http://tempo.monitoring.svc:3200
+        jsonData:
+          # trace -> logs of the same service, same namespace, around the span time (labels set by Alloy on the pod logs)
+          tracesToLogsV2:
+            datasourceUid: loki
+            spanStartTimeShift: -2m
+            spanEndTimeShift: 2m
+            tags:
+              - { key: k8s.namespace.name, value: namespace }
+              - { key: service.name, value: service_name }
+            filterByTraceID: false
+            filterBySpanID: false
 
 sidecar:
   dashboards:

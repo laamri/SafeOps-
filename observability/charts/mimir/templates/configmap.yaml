@@ -14,6 +14,8 @@ data:
     alertmanager:
       data_dir: /data/mimir/alertmanager
       fallback_config_file: /etc/mimir-alertmanager/fallback.yaml
+      # absolute links in notifications (silence, alert list); valid through: kubectl port-forward svc/mimir 19009:9009
+      external_url: http://localhost:19009/alertmanager
       sharding_ring:
         instance_addr: 127.0.0.1
         kvstore:
@@ -55,6 +57,11 @@ data:
 
     ruler:
       rule_path: /data/mimir/rules-tmp
+      # reload the rules ConfigMap every minute (default 10m)
+      poll_interval: 1m
+      # "Source" link of each alert (generatorURL): absolute instead of relative. It points to Grafana (kubectl
+      # port-forward svc/grafana 13000:80) because Mimir has no /graph page; see docs/observabilite/journal-claude-code.md
+      external_url: http://localhost:13000
       alertmanager_url: http://{{ .Release.Name }}.{{ .Release.Namespace }}.svc:{{ .Values.service.port }}/alertmanager
 
     ruler_storage:

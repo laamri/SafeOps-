@@ -27,11 +27,11 @@ dashboards:
 otel:
 	kubectl apply -f otel/instrumentation.yaml
 
+# every pod created in namespace tiko gets the Java agent of Instrumentation tiko-java, without a list of services;
+# a non-JVM pod opts out with the pod template annotation instrumentation.opentelemetry.io/inject-java: "false" (see k8s-local/apps.yaml).
+# Only pods created afterwards are injected: restart the Java deployments once after the first run.
 otel-inject:
-	kubectl -n tiko patch deployment api-gateway --patch-file otel/api-gateway-patch.yaml
-	kubectl -n tiko patch deployment appointment-service --patch-file otel/api-gateway-patch.yaml
-	kubectl -n tiko patch deployment profile-notification-service --patch-file otel/api-gateway-patch.yaml
-	kubectl -n tiko patch deployment queue-service --patch-file otel/api-gateway-patch.yaml
+	kubectl annotate namespace tiko instrumentation.opentelemetry.io/inject-java=tiko-java --overwrite
 
 status:
 	helm list -n $(NS)

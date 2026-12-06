@@ -2,6 +2,8 @@ controller:
   type: daemonset
 
 alloy:
+  # otelcol.exporter.syslog (security logs -> Wazuh) is "public-preview" in Alloy v1.22
+  stabilityLevel: public-preview
   extraEnv:
     - name: KUBELET_SKIP_TLS_VERIFY
       value: "true"
@@ -56,7 +58,7 @@ alloy:
 
       loki.source.kubernetes "pods" {
         targets    = discovery.relabel.pods.output
-        forward_to = [loki.write.default.receiver]
+        forward_to = [loki.write.default.receiver, loki.process.security.receiver]
       }
 
       discovery.kubernetes "node_exporter" {
@@ -115,4 +117,80 @@ alloy:
           ca_file = "/var/run/secrets/kubernetes.io/serviceaccount/ca.crt"
           insecure_skip_verify = sys.env("KUBELET_SKIP_TLS_VERIFY") == "true"
         }
+      }
+
+      // ---- Security branch: by pattern, not by service name -------------------------------------------
+      // Keeps only the lines a SIEM rule needs: Keycloak events ([org.keycloak.events], login and admin events)
+      // and requests rejected by a JWT filter. Counts Keycloak events as a metric, then sends the lines to Wazuh
+      // in syslog (UDP 514), as Falcosidekick already does. Every other line only goes to Loki.
+      loki.process "security" {
+        stage.match {
+          selector = "{namespace=~\".+\"} !~ \"org\\\\.keycloak\\\\.events|JwtAuthenticationFilter\\\\s*: rejected\""
+          action   = "drop"
+        }
+
+        stage.match {
+          selector = "{namespace=~\".+\"} |= \"org.keycloak.events\""
+          // two stages and two labels, no stage.template: the chart passes this config through Helm tpl, which would
+          // evaluate Go template braces itself (tested in recette-obs)
+          stage.regex {
+            expression = "type=\"(?P<kc_event>[A-Z_]+)\""
+          }
+          stage.regex {
+            expression = "operationType=\"(?P<kc_admin_op>[A-Z_]+)\""
+          }
+          stage.labels {
+            values = { kc_event = "", kc_admin_op = "" }
+          }
+          stage.metrics {
+            metric.counter {
+              name              = "keycloak_events_total"
+              description       = "Keycloak events seen in the pod logs, by type"
+              match_all         = true
+              action            = "inc"
+              max_idle_duration = "24h"
+            }
+          }
+        }
+
+        forward_to = [otelcol.receiver.loki.wazuh.receiver]
+      }
+
+      otelcol.receiver.loki "wazuh" {
+        output {
+          logs = [otelcol.processor.transform.wazuh.input]
+        }
+      }
+
+      // the syslog exporter takes the text from the "message" attribute, not from the body
+      otelcol.processor.transform "wazuh" {
+        error_mode = "ignore"
+        log_statements {
+          context    = "log"
+          statements = [
+            `set(attributes["message"], body)`,
+            `set(attributes["appname"], "tiko-logs")`,
+            `set(attributes["hostname"], attributes["pod"])`,
+          ]
+        }
+        output {
+          logs = [otelcol.exporter.syslog.wazuh.input]
+        }
+      }
+
+      // the Wazuh manager container is on the Docker network "kind" (scripts/wazuh-kind-network.sh); udp4 because
+      // the name also resolves to an IPv6 address that the pods cannot reach
+      otelcol.exporter.syslog "wazuh" {
+        endpoint = "single-node-wazuh.manager-1"
+        port     = 514
+        network  = "udp4"
+        // rfc5424 (ISO8601 timestamp): Wazuh decodes rfc3164 lines ("Dec  3 ...") but raises no alert for them (tested)
+        protocol = "rfc5424"
+      }
+
+      // Alloy own metrics (pipeline health and the keycloak_events_total counter above)
+      prometheus.scrape "alloy_self" {
+        job_name   = "alloy-node"
+        targets    = [{"__address__" = "127.0.0.1:12345"}]
+        forward_to = [prometheus.remote_write.mimir.receiver]
       }
