@@ -10,6 +10,9 @@ falcosidekick:
       memory: 64Mi
   config:
     existingSecret: falco-discord
+    # only Discord is filtered: Loki and syslog (Wazuh) keep every priority
+    discord:
+      minimumpriority: warning
     loki:
       hostport: http://loki-gateway.monitoring.svc.cluster.local:80
     syslog:
@@ -23,3 +26,97 @@ resources:
     memory: 256Mi
   limits:
     memory: 512Mi
+# Tiko rules, mounted into /etc/falco/rules.d (loaded after the stable ruleset). Match by pattern, never by service.
+customRules:
+  tiko-exceptions.yaml: |-
+    # False positive: the Wazuh manager (Docker container outside the cluster, seen by Falco because modern_ebpf
+    # watches the whole Docker Desktop VM kernel) reads /etc/shadow at start-up (syscheck and the modules).
+    # container.name is empty for these Docker containers, so the exception targets the full executable path.
+    - rule: Read sensitive file untrusted
+      exceptions:
+        - name: wazuh_manager_daemons
+          fields: proc.exepath
+          comps: in
+          values: [/var/ossec/bin/wazuh-syscheckd, /var/ossec/bin/wazuh-modulesd]
+      override:
+        exceptions: append
+    # Docker Desktop noise: Falco sees the whole Docker Desktop VM kernel, including processes that are neither in a
+    # Kubernetes pod nor in a namespace (containerd snapshots: dpkg.log; esbuild in a local build container).
+    # These two default rules stay active, but only for events that carry a pod or a Kubernetes namespace.
+    - macro: tiko_k8s_context
+      condition: (k8s.ns.name exists or k8s.pod.name exists)
+    - rule: Clear Log Activities
+      condition: and tiko_k8s_context
+      override:
+        condition: append
+    - rule: Drop and execute new binary in container
+      condition: and tiko_k8s_context
+      override:
+        condition: append
+    # False positive: the RabbitMQ probes run "rabbitmq-diagnostics -q ping"; its Erlang VM forks erl_child_setup,
+    # which dup2()s a socket onto stdin/stdout (Wazuh 100106, level 12). Exception limited to that exact chain in the
+    # container named rabbitmq: process erl_child_setup whose great-grandparent is rabbitmq-diagnostics (the kernel
+    # truncates the process name to 15 characters: rabbitmq-diagno). Any other redirect in that container stays alerted.
+    - rule: Redirect STDOUT/STDIN to Network Connection in Container
+      exceptions:
+        - name: tiko_rabbitmq_diagnostics_probe
+          fields: [container.name, proc.name, "proc.aname[3]"]
+          comps: [=, =, =]
+          values:
+            - [rabbitmq, erl_child_setup, rabbitmq-diagno]
+      override:
+        exceptions: append
+  tiko-rules.yaml: |-
+    # UC4: a privileged pod gets full access to the node. The stable ruleset only alerts on what is done inside one
+    # (debugfs, release_agent, kernel module); this rule alerts as soon as its entrypoint starts (pid 1 in the
+    # container), in any namespace except the platform ones (same convention as the Mimir rules).
+    - list: tiko_platform_namespaces
+      items: [kube-system, kube-public, kube-node-lease, local-path-storage, monitoring, falco, opentelemetry-operator-system]
+    - rule: Privileged container started in workload namespace
+      desc: A container running with privileged=true started outside the platform namespaces
+      condition: >
+        spawned_process and container and proc.vpid=1 and container.privileged=true
+        and k8s.ns.name exists and not k8s.ns.name in (tiko_platform_namespaces)
+      output: >
+        Privileged container started (ns=%k8s.ns.name pod=%k8s.pod.name container=%container.name
+        image=%container.image.repository:%container.image.tag cmd=%proc.cmdline exe=%proc.exepath)
+      priority: WARNING
+      tags: [container, mitre_privilege_escalation, T1610, T1611]
+    # UC5 without FIM (no Wazuh agent): opening a sensitive file for writing in a workload container.
+    # Covers write and truncate; a replacement by rename (mv) or a deletion is not covered.
+    - list: tiko_sensitive_write_files
+      items: [/etc/passwd, /etc/group, /etc/gshadow, /root/.ssh/authorized_keys]
+    - rule: Write to sensitive file in workload container
+      desc: A sensitive file (accounts, sudoers, PAM, root SSH keys) was opened for writing in a container
+      condition: >
+        open_write and container
+        and (sensitive_files or fd.name in (tiko_sensitive_write_files) or fd.directory = /root/.ssh)
+        and k8s.ns.name exists and not k8s.ns.name in (tiko_platform_namespaces)
+      output: >
+        Sensitive file opened for writing (file=%fd.name ns=%k8s.ns.name pod=%k8s.pod.name
+        cmd=%proc.cmdline exe=%proc.exepath user=%user.name)
+      priority: WARNING
+      tags: [container, filesystem, mitre_persistence, T1098, T1565.001]
+    # Password hashes read in a workload container. Stricter than the default "Read sensitive file untrusted": no
+    # list of trusted processes (no process of an application container has a reason to read these files), and
+    # /etc/gshadow too. Covers a successful read only: a refused attempt (non-root user) is not seen.
+    - list: tiko_shadow_files
+      items: [/etc/shadow, /etc/gshadow]
+    - macro: tiko_workload_shadow_read
+      condition: >
+        (open_read and container and fd.name in (tiko_shadow_files)
+        and k8s.ns.name exists and not k8s.ns.name in (tiko_platform_namespaces))
+    - rule: Read shadow file in workload container
+      desc: /etc/shadow or /etc/gshadow (password hashes) read by any process in a container outside the platform namespaces
+      condition: tiko_workload_shadow_read
+      output: >
+        Shadow file read in workload container (file=%fd.name ns=%k8s.ns.name pod=%k8s.pod.name
+        container=%container.name cmd=%proc.cmdline exe=%proc.exepath user=%user.name)
+      priority: WARNING
+      tags: [container, filesystem, mitre_credential_access, T1003.008]
+    # One alert per read: the default rule leaves these reads to the Tiko rule above (it keeps everything else:
+    # the other sensitive files, the platform namespaces, the host).
+    - rule: Read sensitive file untrusted
+      condition: and not tiko_workload_shadow_read
+      override:
+        condition: append
