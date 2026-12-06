@@ -1,16 +1,16 @@
 # Env values come from the Secret tiko-env, created from .env (never committed):
-#   kubectl -n apps create secret generic tiko-env --from-env-file=.env
+#   kubectl -n tiko create secret generic tiko-env --from-env-file=.env
 apiVersion: v1
 kind: Namespace
 metadata:
-  name: apps
+  name: tiko
 ---
 # ---------------------------------------------------------------- postgres
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: postgres-init
-  namespace: apps
+  namespace: tiko
 data:
   10-init-databases.sh: |
     #!/usr/bin/env bash
@@ -60,18 +60,34 @@ data:
     create_service_database "$APPOINTMENTS_DB_NAME" "$APPOINTMENTS_DB_USER" "$APPOINTMENTS_DB_PASSWORD"
     create_service_database "$PLATFORM_DB_NAME" "$PLATFORM_DB_USER" "$PLATFORM_DB_PASSWORD"
 ---
+# The three databases live on this volume: they survive a restart of the postgres pod.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-data
+  namespace: tiko
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 2Gi
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: postgres
-  namespace: apps
+  namespace: tiko
 spec:
   replicas: 1
+  # one pod at a time: two postgres servers must never open the same data directory
+  strategy: { type: Recreate }
   selector:
     matchLabels: { app: postgres }
   template:
     metadata:
       labels: { app: postgres }
+      # not a JVM: opt out of the namespace-wide OpenTelemetry Java injection (make otel-inject)
+      annotations: { instrumentation.opentelemetry.io/inject-java: "false" }
     spec:
       enableServiceLinks: false
       containers:
@@ -81,6 +97,18 @@ spec:
           ports:
             - name: postgres
               containerPort: 5432
+          readinessProbe:
+            exec: { command: ["sh", "-c", "pg_isready -q -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""] }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            exec: { command: ["sh", "-c", "pg_isready -q -U \"$POSTGRES_USER\" -d \"$POSTGRES_DB\""] }
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
           env:
             - { name: POSTGRES_DB, valueFrom: { secretKeyRef: { name: tiko-env, key: POSTGRES_BOOTSTRAP_DB } } }
             - { name: POSTGRES_USER, valueFrom: { secretKeyRef: { name: tiko-env, key: POSTGRES_SUPERUSER } } }
@@ -102,7 +130,8 @@ spec:
               mountPath: /docker-entrypoint-initdb.d
       volumes:
         - name: data
-          emptyDir: {}
+          persistentVolumeClaim:
+            claimName: postgres-data
         - name: init
           configMap:
             name: postgres-init
@@ -112,7 +141,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: postgres
-  namespace: apps
+  namespace: tiko
 spec:
   selector: { app: postgres }
   ports:
@@ -125,7 +154,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: rabbitmq
-  namespace: apps
+  namespace: tiko
 spec:
   replicas: 1
   selector:
@@ -133,6 +162,8 @@ spec:
   template:
     metadata:
       labels: { app: rabbitmq }
+      # not a JVM: opt out of the namespace-wide OpenTelemetry Java injection (make otel-inject)
+      annotations: { instrumentation.opentelemetry.io/inject-java: "false" }
     spec:
       enableServiceLinks: false
       containers:
@@ -144,6 +175,27 @@ spec:
               containerPort: 5672
             - name: management
               containerPort: 15672
+          # Server and probes under the same user (rabbitmq, uid 100): a probe running as root before the server
+          # created $HOME/.erlang.cookie as root, and the server then crashed on "eacces".
+          securityContext: { runAsUser: 100, runAsGroup: 101 }
+          # No other probe before the server answers (up to 150 s on a busy node).
+          startupProbe:
+            exec: { command: ["rabbitmq-diagnostics", "-q", "ping"] }
+            periodSeconds: 5
+            timeoutSeconds: 10
+            failureThreshold: 30
+          readinessProbe:
+            exec: { command: ["rabbitmq-diagnostics", "-q", "ping"] }
+            initialDelaySeconds: 20
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          livenessProbe:
+            exec: { command: ["rabbitmq-diagnostics", "-q", "ping"] }
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
           env:
             - { name: RABBITMQ_DEFAULT_USER, valueFrom: { secretKeyRef: { name: tiko-env, key: RABBITMQ_USER } } }
             - { name: RABBITMQ_DEFAULT_PASS, valueFrom: { secretKeyRef: { name: tiko-env, key: RABBITMQ_PASSWORD } } }
@@ -152,7 +204,9 @@ apiVersion: v1
 kind: Service
 metadata:
   name: rabbitmq
-  namespace: apps
+  namespace: tiko
+  # Metrics: rabbitmq_prometheus plugin (enabled in the image) on 15692, scraped by alloy-cluster (annotated_services).
+  annotations: { prometheus.io/scrape: "true", prometheus.io/port: "15692" }
 spec:
   selector: { app: rabbitmq }
   ports:
@@ -162,20 +216,39 @@ spec:
     - name: management
       port: 15672
       targetPort: management
+    - name: metrics
+      port: 15692
+      targetPort: 15692
 ---
 # ---------------------------------------------------------------- keycloak
+# Keycloak keeps its dev database (H2) in /opt/keycloak/data: on a volume, the realm survives a restart.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: keycloak-data
+  namespace: tiko
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: keycloak
-  namespace: apps
+  namespace: tiko
 spec:
   replicas: 1
+  # one pod at a time: two Keycloak pods must never open the same H2 file
+  strategy: { type: Recreate }
   selector:
     matchLabels: { app: keycloak }
   template:
     metadata:
       labels: { app: keycloak }
+      # not a JVM: opt out of the namespace-wide OpenTelemetry Java injection (make otel-inject)
+      annotations: { instrumentation.opentelemetry.io/inject-java: "false" }
     spec:
       enableServiceLinks: false
       containers:
@@ -186,6 +259,18 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /health/ready, port: 9000 }
+            initialDelaySeconds: 30
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /health/live, port: 9000 }
+            initialDelaySeconds: 120
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 5
           env:
             - { name: KEYCLOAK_PORT, valueFrom: { secretKeyRef: { name: tiko-env, key: KEYCLOAK_PORT } } }
             - { name: KC_BOOTSTRAP_ADMIN_USERNAME, valueFrom: { secretKeyRef: { name: tiko-env, key: KC_ADMIN } } }
@@ -193,25 +278,41 @@ spec:
             - { name: KC_HOSTNAME, value: "http://localhost:$(KEYCLOAK_PORT)" }
             - { name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC, value: "true" }
             - { name: KC_HEALTH_ENABLED, value: "true" }
+            # /metrics on the management port 9000 (Keycloak and JVM metrics), scraped through the Service annotation
+            - { name: KC_METRICS_ENABLED, value: "true" }
+            # login events (realm tiko, events enabled by kcadm) are logged at INFO instead of DEBUG, so Loki keeps successful logins too
+            - { name: KC_SPI_EVENTS_LISTENER_JBOSS_LOGGING_SUCCESS_LEVEL, value: info }
+          volumeMounts:
+            - name: data
+              mountPath: /opt/keycloak/data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: keycloak-data
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: keycloak
-  namespace: apps
+  namespace: tiko
+  # Metrics: /metrics on the management port 9000 (KC_METRICS_ENABLED), scraped by alloy-cluster (annotated_services).
+  annotations: { prometheus.io/scrape: "true", prometheus.io/port: "9000" }
 spec:
   selector: { app: keycloak }
   ports:
     - name: http
       port: 8080
       targetPort: http
+    - name: management
+      port: 9000
+      targetPort: 9000
 ---
 # ---------------------------------------------------------------- platform-service
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: platform-service
-  namespace: apps
+  namespace: tiko
 spec:
   replicas: 1
   selector:
@@ -228,7 +329,21 @@ spec:
           ports:
             - name: http
               containerPort: 8085
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            initialDelaySeconds: 90
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
           env:
+            - { name: LOGGING_PATTERN_CORRELATION, value: "[%X{trace_id:-},%X{span_id:-}] " }  # trace and span ids (MDC filled by the OpenTelemetry agent) on every log line
+            - { name: OTEL_LOGS_EXPORTER, value: none }  # logs already reach Loki from stdout: no OTLP duplicate
             - { name: TIKO_MESSAGING_BROKER, value: rabbit }
             - { name: RABBITMQ_HOST, value: rabbitmq }
             - { name: RABBITMQ_USER, valueFrom: { secretKeyRef: { name: tiko-env, key: RABBITMQ_USER } } }
@@ -242,6 +357,8 @@ spec:
             - { name: FRONTEND_PORT, valueFrom: { secretKeyRef: { name: tiko-env, key: FRONTEND_PORT } } }
             - { name: PLATFORM_PUBLIC_URL, value: "http://localhost:$(FRONTEND_PORT)" }
             - { name: SPRING_CONFIG_IMPORT, value: "optional:file:/bootstrap/platform.properties" }
+            # client tiko-platform: its secret is set in Keycloak from this same Secret (created in the cluster only)
+            - { name: PLATFORM_CLIENT_SECRET, valueFrom: { secretKeyRef: { name: tiko-keycloak-clients, key: PLATFORM_CLIENT_SECRET } } }
             - { name: PLATFORM_PAYMENTS_PROVIDER, valueFrom: { secretKeyRef: { name: tiko-env, key: PLATFORM_PAYMENTS_PROVIDER, optional: true } } }
             - { name: STRIPE_SECRET_KEY, valueFrom: { secretKeyRef: { name: tiko-env, key: STRIPE_SECRET_KEY, optional: true } } }
             - { name: STRIPE_WEBHOOK_SECRET, valueFrom: { secretKeyRef: { name: tiko-env, key: STRIPE_WEBHOOK_SECRET, optional: true } } }
@@ -259,7 +376,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: platform-service
-  namespace: apps
+  namespace: tiko
 spec:
   selector: { app: platform-service }
   ports:
@@ -272,7 +389,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: queue-service
-  namespace: apps
+  namespace: tiko
 spec:
   replicas: 1
   selector:
@@ -289,7 +406,21 @@ spec:
           ports:
             - name: http
               containerPort: 8081
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            initialDelaySeconds: 90
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
           env:
+            - { name: LOGGING_PATTERN_CORRELATION, value: "[%X{trace_id:-},%X{span_id:-}] " }  # trace and span ids (MDC filled by the OpenTelemetry agent) on every log line
+            - { name: OTEL_LOGS_EXPORTER, value: none }  # logs already reach Loki from stdout: no OTLP duplicate
             - { name: TIKO_MESSAGING_BROKER, value: rabbit }
             - { name: RABBITMQ_HOST, value: rabbitmq }
             - { name: RABBITMQ_USER, valueFrom: { secretKeyRef: { name: tiko-env, key: RABBITMQ_USER } } }
@@ -305,7 +436,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: queue-service
-  namespace: apps
+  namespace: tiko
 spec:
   selector: { app: queue-service }
   ports:
@@ -318,7 +449,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: appointment-service
-  namespace: apps
+  namespace: tiko
 spec:
   replicas: 1
   selector:
@@ -335,7 +466,21 @@ spec:
           ports:
             - name: http
               containerPort: 8082
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            initialDelaySeconds: 90
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
           env:
+            - { name: LOGGING_PATTERN_CORRELATION, value: "[%X{trace_id:-},%X{span_id:-}] " }  # trace and span ids (MDC filled by the OpenTelemetry agent) on every log line
+            - { name: OTEL_LOGS_EXPORTER, value: none }  # logs already reach Loki from stdout: no OTLP duplicate
             - { name: TIKO_MESSAGING_BROKER, value: rabbit }
             - { name: RABBITMQ_HOST, value: rabbitmq }
             - { name: RABBITMQ_USER, valueFrom: { secretKeyRef: { name: tiko-env, key: RABBITMQ_USER } } }
@@ -354,7 +499,7 @@ apiVersion: v1
 kind: Service
 metadata:
   name: appointment-service
-  namespace: apps
+  namespace: tiko
 spec:
   selector: { app: appointment-service }
   ports:
@@ -367,7 +512,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: api-gateway
-  namespace: apps
+  namespace: tiko
 spec:
   replicas: 1
   selector:
@@ -384,7 +529,21 @@ spec:
           ports:
             - name: http
               containerPort: 8888
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: http }
+            initialDelaySeconds: 20
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: http }
+            initialDelaySeconds: 90
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
           env:
+            - { name: LOGGING_PATTERN_CORRELATION, value: "[%X{trace_id:-},%X{span_id:-}] " }  # trace and span ids (MDC filled by the OpenTelemetry agent) on every log line
+            - { name: OTEL_LOGS_EXPORTER, value: none }  # logs already reach Loki from stdout: no OTLP duplicate
             - { name: KEYCLOAK_PORT, valueFrom: { secretKeyRef: { name: tiko-env, key: KEYCLOAK_PORT } } }
             - { name: PROVIDER_URL, value: "http://keycloak:8080" }
             - { name: PROVIDER_JWT_ISSUER, value: "http://localhost:$(KEYCLOAK_PORT)/realms/tiko" }
@@ -395,12 +554,14 @@ spec:
             - { name: PLATFORM_SERVICE_URL, value: "http://platform-service:8085" }
             - { name: TIKO_CONTEXT_KEY, valueFrom: { secretKeyRef: { name: tiko-env, key: TIKO_CONTEXT_KEY } } }
             - { name: SPRING_CONFIG_IMPORT, value: "optional:file:/bootstrap/gateway.properties" }
+            # client tiko-backend: its secret is set in Keycloak from this same Secret (created in the cluster only)
+            - { name: PROVIDER_CLIENT_SECRET, valueFrom: { secretKeyRef: { name: tiko-keycloak-clients, key: PROVIDER_CLIENT_SECRET } } }
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: api-gateway
-  namespace: apps
+  namespace: tiko
 spec:
   selector: { app: api-gateway }
   ports:
@@ -413,7 +574,7 @@ apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: frontend
-  namespace: apps
+  namespace: tiko
 spec:
   replicas: 1
   selector:
@@ -421,6 +582,8 @@ spec:
   template:
     metadata:
       labels: { app: frontend }
+      # not a JVM: opt out of the namespace-wide OpenTelemetry Java injection (make otel-inject)
+      annotations: { instrumentation.opentelemetry.io/inject-java: "false" }
     spec:
       enableServiceLinks: false
       containers:
@@ -430,12 +593,24 @@ spec:
           ports:
             - name: http
               containerPort: 8080
+          readinessProbe:
+            httpGet: { path: /, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: { path: /, port: http }
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
 ---
 apiVersion: v1
 kind: Service
 metadata:
   name: frontend
-  namespace: apps
+  namespace: tiko
 spec:
   selector: { app: frontend }
   ports:
