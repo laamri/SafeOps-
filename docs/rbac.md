@@ -280,6 +280,7 @@ Recommended handoff status: **Local implementation and validation complete;
 GitOps integration and EKS validation pending.** The GitOps destination and Argo
 CD source were not established by this local validation. No PR, Git push, Jira
 status update, or EKS mutation was performed. These remaining handoff steps do not
-block starting the local A3-8 Sealed Secrets task. Helm and kubeseal are installed;
-the lab has no Sealed Secrets CRD or Helm release yet. Ingress/browser access
-remains deferred until the DAST preparation stage.
+block starting the local A3-8 Sealed Secrets task. At this A3-4 checkpoint, Helm
+and kubeseal were installed and the controller was not yet present. See
+[A3-8 progress](secrets.md) for its subsequent installation and demo validation.
+Ingress/browser access remains deferred until the DAST preparation stage.
