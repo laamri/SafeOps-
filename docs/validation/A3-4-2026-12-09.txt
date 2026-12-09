@@ -1,0 +1,467 @@
+﻿A3-4 - FINAL LOCAL RBAC VALIDATION
+Captured UTC: 2026-12-09T12:53:38.9253984Z
+Context: kind-tiko-security-lab; namespace: tiko
+Source commit before documentation finalization: 1e2e3c36d9429064ad17d592c54f17ab009c7562
+Status: LOCAL TECHNICAL VALIDATION COMPLETE; GitOps publication/integration and EKS validation pending.
+
+SCOPE AND LIMITS
+The running kind application predates the feature1 merge. It has seven running application Pods plus one completed bootstrap Job, with eight dedicated ServiceAccounts.
+The merged source retired profile-notification-service.yaml. Its live Pod and unprivileged ServiceAccount remain in this lab. Current Kustomize renders 37 resources with seven workload templates and eight retained ServiceAccounts.
+These results cover the existing deployment and the source identity assignments. They do not certify deployment of the new architecture, real human authentication/group mapping, EKS, browser login, business writes, NetworkPolicy enforcement, or long-term stability.
+Authorization queries did not execute the operations they tested. Filesystem checks and health probes used the existing administrator exec access. No denied write, application write, RBAC change, Secret replacement, new deployment, Git push, PR, Jira update, or EKS operation was performed.
+No Kubernetes API token contents, passwords, OAuth access tokens, private keys, application response bodies, or Secret payloads are included. OAuth client tokens used for HTTP checks were kept only in process memory.
+
+LIVE POD IDENTITIES AND TOKEN PROJECTIONS
+api-gateway-58f494f4ff-ts465 | Running | SA=sa-api-gateway | automount=False | projected-tokens=0 | API-directory-mounts=0 | Secret-volumes=0 | PASS
+appointment-service-7498d4dcdc-mmrs5 | Running | SA=sa-appointment-service | automount=False | projected-tokens=0 | API-directory-mounts=0 | Secret-volumes=0 | PASS
+frontend-7d968d97b8-j7v8w | Running | SA=sa-frontend | automount=False | projected-tokens=0 | API-directory-mounts=0 | Secret-volumes=0 | PASS
+keycloak-6dfdc45fcd-5wgmb | Running | SA=sa-keycloak | automount=False | projected-tokens=0 | API-directory-mounts=0 | Secret-volumes=0 | PASS
+keycloak-bootstrap-7cw96 | Succeeded | SA=sa-keycloak-bootstrap | automount=False | projected-tokens=0 | API-directory-mounts=0 | Secret-volumes=0 | PASS
+postgres-0 | Running | SA=sa-postgres | automount=False | projected-tokens=0 | API-directory-mounts=0 | Secret-volumes=0 | PASS
+profile-notification-service-574fb98b4-lcjfb | Running | SA=sa-profile-notification | automount=False | projected-tokens=0 | API-directory-mounts=0 | Secret-volumes=0 | PASS
+queue-service-7574bbbbcc-kv24w | Running | SA=sa-queue-service | automount=False | projected-tokens=0 | API-directory-mounts=0 | Secret-volumes=0 | PASS
+Completed bootstrap container: filesystem exec not possible after completion; its Pod and init/container mount specifications were inspected.
+
+RUNTIME FILESYSTEM TOKEN ABSENCE
+Probe: if [ -e /var/run/secrets/kubernetes.io/serviceaccount/token ] || [ -L /var/run/secrets/kubernetes.io/serviceaccount/token ]; then echo FAIL_TOKEN_PRESENT; exit 1; else echo PASS_NO_TOKEN; fi
+api-gateway-58f494f4ff-ts465 / api-gateway | PASS_NO_TOKEN | exit=0 | PASS
+appointment-service-7498d4dcdc-mmrs5 / appointment-service | PASS_NO_TOKEN | exit=0 | PASS
+frontend-7d968d97b8-j7v8w / frontend | PASS_NO_TOKEN | exit=0 | PASS
+keycloak-6dfdc45fcd-5wgmb / keycloak | PASS_NO_TOKEN | exit=0 | PASS
+postgres-0 / postgres | PASS_NO_TOKEN | exit=0 | PASS
+profile-notification-service-574fb98b4-lcjfb / profile-notification-service | PASS_NO_TOKEN | exit=0 | PASS
+queue-service-7574bbbbcc-kv24w / queue-service | PASS_NO_TOKEN | exit=0 | PASS
+Secret name/type inventory only:
+tiko-secrets   Opaque
+No legacy kubernetes.io/service-account-token Secret found in tiko.
+
+BINDING AND ADMINISTRATOR AUDIT
+cluster-admin binding: cluster-admin | Group:system:masters
+cluster-admin binding: kubeadm:cluster-admins | Group:kubeadm:cluster-admins
+Bindings applicable to tested Tiko identities or their normal groups:
+ClusterRoleBinding/system:basic-user | ns= | ClusterRole/system:basic-user | Group:system:authenticated | subject-ns=
+ClusterRoleBinding/system:discovery | ns= | ClusterRole/system:discovery | Group:system:authenticated | subject-ns=
+ClusterRoleBinding/system:public-info-viewer | ns= | ClusterRole/system:public-info-viewer | Group:system:authenticated | subject-ns=
+ClusterRoleBinding/system:service-account-issuer-discovery | ns= | ClusterRole/system:service-account-issuer-discovery | Group:system:serviceaccounts | subject-ns=
+RoleBinding/tiko-developer-binding | ns=tiko | Role/tiko-developer | Group:tiko-developers | subject-ns=
+RoleBinding/tiko-viewer-binding | ns=tiko | Role/tiko-viewer | Group:tiko-viewers | subject-ns=
+RoleBinding/tiko-viewer-binding | ns=tiko | Role/tiko-viewer | Group:tiko-developers | subject-ns=
+No cluster-admin binding applies to the tested Tiko identities/groups. The observed cluster-scoped bindings are the standard basic-user, discovery, public-info-viewer and service-account-issuer-discovery bindings. Human application permissions are namespace-scoped.
+
+CURRENT SOURCE WORKLOAD IDENTITIES (KUSTOMIZE CLIENT VALIDATION)
+Deployment/api-gateway | SA=sa-api-gateway | automount=False
+Deployment/appointment-service | SA=sa-appointment-service | automount=False
+Deployment/frontend | SA=sa-frontend | automount=False
+Deployment/keycloak | SA=sa-keycloak | automount=False
+Deployment/queue-service | SA=sa-queue-service | automount=False
+StatefulSet/postgres | SA=sa-postgres | automount=False
+Job/keycloak-bootstrap | SA=sa-keycloak-bootstrap | automount=False
+Security manifest SHA256 hashes at finalization:
+k8s\security\serviceaccounts.yaml | CBCADCD9A1FBC9FABA9AAEDA81BB7BE26003EE5F2199F15C3685B6B2AA143AFD
+k8s\security\roles.yaml | 328F3EF007A26FADB62F7066CAEBD71514F14A2959F2F907BA195CE443863006
+k8s\security\rolebindings.yaml | 2354AEC4144013302E724421F22947C61925828A853CB722FBF34B3050D08351
+
+APPLICATION HEALTH AND HTTP CHECKS
+from=deployment/frontend | http://api-gateway:8888/actuator/health | UP | exit=0 | PASS
+from=deployment/api-gateway | http://queue-service:8081/actuator/health | UP | exit=0 | PASS
+from=deployment/api-gateway | http://appointment-service:8082/actuator/health | UP | exit=0 | PASS
+from=deployment/api-gateway | http://profile-notification-service:8083/actuator/health | UP | exit=0 | PASS
+HTTP requests used the existing loopback-only frontend forward at 127.0.0.1:8085. Keycloak client_credentials issuance succeeded; token value omitted.
+/ | auth=none | HTTP=200 | expected=200 | PASS
+/api/establishments | auth=none | HTTP=401 | expected=401 | PASS
+/api/tickets/me | auth=none | HTTP=401 | expected=401 | PASS
+/api/appointments/me | auth=none | HTTP=401 | expected=401 | PASS
+/api/notifications | auth=none | HTTP=401 | expected=401 | PASS
+/api/establishments | auth=Keycloak client_credentials | HTTP=200 | expected=200 | PASS
+/api/appointments/me | auth=Keycloak client_credentials | HTTP=200 | expected=200 | PASS
+/api/notifications | auth=Keycloak client_credentials | HTTP=200 | expected=200 | PASS
+No appointments or tickets were created. These are health and read-path checks.
+
+WORKLOAD SNAPSHOT
+NAME                                           READY   STATUS      RESTARTS       AGE   IP           NODE                        NOMINATED NODE   READINESS GATES
+api-gateway-58f494f4ff-ts465                   1/1     Running     7 (124m ago)   9d    10.244.2.3   tiko-security-lab-worker2   <none>           <none>
+appointment-service-7498d4dcdc-mmrs5           1/1     Running     52 (40h ago)   9d    10.244.1.2   tiko-security-lab-worker    <none>           <none>
+frontend-7d968d97b8-j7v8w                      1/1     Running     7 (126m ago)   9d    10.244.1.3   tiko-security-lab-worker    <none>           <none>
+keycloak-6dfdc45fcd-5wgmb                      1/1     Running     3 (40h ago)    9d    10.244.1.4   tiko-security-lab-worker    <none>           <none>
+keycloak-bootstrap-7cw96                       0/1     Completed   0              9d    <none>       tiko-security-lab-worker2   <none>           <none>
+postgres-0                                     1/1     Running     1 (40h ago)    9d    10.244.2.5   tiko-security-lab-worker2   <none>           <none>
+profile-notification-service-574fb98b4-lcjfb   1/1     Running     52 (40h ago)   9d    10.244.2.4   tiko-security-lab-worker2   <none>           <none>
+queue-service-7574bbbbcc-kv24w                 1/1     Running     52 (40h ago)   9d    10.244.2.2   tiko-security-lab-worker2   <none>           <none>
+All three kind nodes were Ready. Restart counts matched the earlier 2026-12-09 snapshot: gateway=7, frontend=7, Keycloak=3, PostgreSQL=1, Queue/Appointment/Profile Notification=52 each. Earlier frontend DNS and gateway startup-probe recovery events are documented in the application verification snapshot; counters are not treated as a lifetime stability guarantee.
+
+NEXT TASK READINESS
+Helm v4.3.2 and kubeseal v0.41.2 are installed. helm list -A --kube-context kind-tiko-security-lab returned no releases; sealedsecrets.bitnami.com CRD was absent. Nothing was installed or sealed in this validation.
+The local A3-8 task can begin. Confirm the GitOps repository/path and Argo CD source with the owner before team integration; publish the current branch, submit the RBAC changes for review, and revalidate on EKS. Ingress/browser access remains deferred to DAST preparation.
+
+FULL RBAC AND CONFIGURATION CONTROL RESULTS
+A3-4 FINAL LOCAL RBAC REVALIDATION
+Captured UTC: 2026-12-09T12:50:46.4318886Z
+Context: kind-tiko-security-lab; namespace: tiko
+76 authorization queries (40 ServiceAccount + 36 human) and 8 ServiceAccount automount checks. Exact response AND expected exit code asserted for every control: yes=0, no=1, automount=false=0.
+Human identities include their tested group and system:authenticated; ServiceAccount impersonation includes all normal ServiceAccount groups. Native arguments were verified separately. No actual denied operation was performed.
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list secrets -n tiko --as=system:serviceaccount:tiko:sa-api-gateway --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create pods -n tiko --as=system:serviceaccount:tiko:sa-api-gateway --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list pods -n kube-system --as=system:serviceaccount:tiko:sa-api-gateway --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i patch deployments.apps -n tiko --as=system:serviceaccount:tiko:sa-api-gateway --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s get serviceaccount sa-api-gateway -n tiko -o jsonpath={.automountServiceAccountToken}
+Actual: false; expected: false; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create selfsubjectaccessreviews.authorization.k8s.io --all-namespaces --as=system:serviceaccount:tiko:sa-api-gateway --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: yes; expected: yes; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list secrets -n tiko --as=system:serviceaccount:tiko:sa-queue-service --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create pods -n tiko --as=system:serviceaccount:tiko:sa-queue-service --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list pods -n kube-system --as=system:serviceaccount:tiko:sa-queue-service --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i patch deployments.apps -n tiko --as=system:serviceaccount:tiko:sa-queue-service --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s get serviceaccount sa-queue-service -n tiko -o jsonpath={.automountServiceAccountToken}
+Actual: false; expected: false; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create selfsubjectaccessreviews.authorization.k8s.io --all-namespaces --as=system:serviceaccount:tiko:sa-queue-service --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: yes; expected: yes; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list secrets -n tiko --as=system:serviceaccount:tiko:sa-appointment-service --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create pods -n tiko --as=system:serviceaccount:tiko:sa-appointment-service --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list pods -n kube-system --as=system:serviceaccount:tiko:sa-appointment-service --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i patch deployments.apps -n tiko --as=system:serviceaccount:tiko:sa-appointment-service --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s get serviceaccount sa-appointment-service -n tiko -o jsonpath={.automountServiceAccountToken}
+Actual: false; expected: false; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create selfsubjectaccessreviews.authorization.k8s.io --all-namespaces --as=system:serviceaccount:tiko:sa-appointment-service --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: yes; expected: yes; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list secrets -n tiko --as=system:serviceaccount:tiko:sa-profile-notification --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create pods -n tiko --as=system:serviceaccount:tiko:sa-profile-notification --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list pods -n kube-system --as=system:serviceaccount:tiko:sa-profile-notification --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i patch deployments.apps -n tiko --as=system:serviceaccount:tiko:sa-profile-notification --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s get serviceaccount sa-profile-notification -n tiko -o jsonpath={.automountServiceAccountToken}
+Actual: false; expected: false; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create selfsubjectaccessreviews.authorization.k8s.io --all-namespaces --as=system:serviceaccount:tiko:sa-profile-notification --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: yes; expected: yes; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list secrets -n tiko --as=system:serviceaccount:tiko:sa-frontend --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create pods -n tiko --as=system:serviceaccount:tiko:sa-frontend --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list pods -n kube-system --as=system:serviceaccount:tiko:sa-frontend --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i patch deployments.apps -n tiko --as=system:serviceaccount:tiko:sa-frontend --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s get serviceaccount sa-frontend -n tiko -o jsonpath={.automountServiceAccountToken}
+Actual: false; expected: false; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create selfsubjectaccessreviews.authorization.k8s.io --all-namespaces --as=system:serviceaccount:tiko:sa-frontend --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: yes; expected: yes; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list secrets -n tiko --as=system:serviceaccount:tiko:sa-postgres --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create pods -n tiko --as=system:serviceaccount:tiko:sa-postgres --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list pods -n kube-system --as=system:serviceaccount:tiko:sa-postgres --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i patch deployments.apps -n tiko --as=system:serviceaccount:tiko:sa-postgres --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s get serviceaccount sa-postgres -n tiko -o jsonpath={.automountServiceAccountToken}
+Actual: false; expected: false; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create selfsubjectaccessreviews.authorization.k8s.io --all-namespaces --as=system:serviceaccount:tiko:sa-postgres --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: yes; expected: yes; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list secrets -n tiko --as=system:serviceaccount:tiko:sa-keycloak --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create pods -n tiko --as=system:serviceaccount:tiko:sa-keycloak --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list pods -n kube-system --as=system:serviceaccount:tiko:sa-keycloak --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i patch deployments.apps -n tiko --as=system:serviceaccount:tiko:sa-keycloak --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s get serviceaccount sa-keycloak -n tiko -o jsonpath={.automountServiceAccountToken}
+Actual: false; expected: false; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create selfsubjectaccessreviews.authorization.k8s.io --all-namespaces --as=system:serviceaccount:tiko:sa-keycloak --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: yes; expected: yes; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list secrets -n tiko --as=system:serviceaccount:tiko:sa-keycloak-bootstrap --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create pods -n tiko --as=system:serviceaccount:tiko:sa-keycloak-bootstrap --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list pods -n kube-system --as=system:serviceaccount:tiko:sa-keycloak-bootstrap --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i patch deployments.apps -n tiko --as=system:serviceaccount:tiko:sa-keycloak-bootstrap --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s get serviceaccount sa-keycloak-bootstrap -n tiko -o jsonpath={.automountServiceAccountToken}
+Actual: false; expected: false; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create selfsubjectaccessreviews.authorization.k8s.io --all-namespaces --as=system:serviceaccount:tiko:sa-keycloak-bootstrap --as-group=system:authenticated --as-group=system:serviceaccounts --as-group=system:serviceaccounts:tiko
+Actual: yes; expected: yes; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list pods -n tiko --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+Actual: yes; expected: yes; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i get pods -n tiko --subresource=log --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+Actual: yes; expected: yes; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i delete pods -n tiko --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list secrets -n tiko --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list pods -n kube-system --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create pods -n tiko --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create pods -n tiko --subresource=exec --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create rolebindings -n tiko --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i delete pods -n kube-system --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list services -n tiko --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+Actual: yes; expected: yes; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i get deployments.apps -n tiko --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+Actual: yes; expected: yes; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i patch deployments.apps -n tiko --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create deployments.apps -n tiko --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i update roles -n tiko --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list nodes --all-namespaces --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i patch nodes --all-namespaces --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i deletecollection pods -n tiko --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i get secrets -n kube-system --as=viewer-test --as-group=tiko-viewers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list pods -n tiko --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+Actual: yes; expected: yes; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i get pods -n tiko --subresource=log --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+Actual: yes; expected: yes; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i delete pods -n tiko --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+Actual: yes; expected: yes; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list secrets -n tiko --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list pods -n kube-system --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create pods -n tiko --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create pods -n tiko --subresource=exec --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create rolebindings -n tiko --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i delete pods -n kube-system --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list services -n tiko --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+Actual: yes; expected: yes; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i get deployments.apps -n tiko --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+Actual: yes; expected: yes; exit: 0; expected exit: 0; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i patch deployments.apps -n tiko --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i create deployments.apps -n tiko --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i update roles -n tiko --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i list nodes --all-namespaces --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i patch nodes --all-namespaces --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i deletecollection pods -n tiko --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+> kubectl --context kind-tiko-security-lab --request-timeout=15s auth can-i get secrets -n kube-system --as=developer-test --as-group=tiko-developers --as-group=system:authenticated
+Actual: no; expected: no; exit: 1; expected exit: 1; pass: True
+
+TOTAL: 84 controls; passed: 84; failed: 0
+
+CURRENT CLUSTERROLE RULES FOR THE AUDITED BINDINGS
+[
+    {
+        "Name":  "cluster-admin",
+        "Rules":  [
+                      {
+                          "apiGroups":  [
+                                            "*"
+                                        ],
+                          "resources":  [
+                                            "*"
+                                        ],
+                          "verbs":  [
+                                        "*"
+                                    ]
+                      },
+                      {
+                          "nonResourceURLs":  [
+                                                  "*"
+                                              ],
+                          "verbs":  [
+                                        "*"
+                                    ]
+                      }
+                  ]
+    },
+    {
+        "Name":  "system:basic-user",
+        "Rules":  [
+                      {
+                          "apiGroups":  [
+                                            "authorization.k8s.io"
+                                        ],
+                          "resources":  [
+                                            "selfsubjectaccessreviews",
+                                            "selfsubjectrulesreviews"
+                                        ],
+                          "verbs":  [
+                                        "create"
+                                    ]
+                      },
+                      {
+                          "apiGroups":  [
+                                            "authentication.k8s.io"
+                                        ],
+                          "resources":  [
+                                            "selfsubjectreviews"
+                                        ],
+                          "verbs":  [
+                                        "create"
+                                    ]
+                      }
+                  ]
+    },
+    {
+        "Name":  "system:discovery",
+        "Rules":  [
+                      {
+                          "nonResourceURLs":  [
+                                                  "/api",
+                                                  "/api/*",
+                                                  "/apis",
+                                                  "/apis/*",
+                                                  "/healthz",
+                                                  "/livez",
+                                                  "/openapi",
+                                                  "/openapi/*",
+                                                  "/readyz",
+                                                  "/version",
+                                                  "/version/"
+                                              ],
+                          "verbs":  [
+                                        "get"
+                                    ]
+                      }
+                  ]
+    },
+    {
+        "Name":  "system:public-info-viewer",
+        "Rules":  [
+                      {
+                          "nonResourceURLs":  [
+                                                  "/healthz",
+                                                  "/livez",
+                                                  "/readyz",
+                                                  "/version",
+                                                  "/version/"
+                                              ],
+                          "verbs":  [
+                                        "get"
+                                    ]
+                      }
+                  ]
+    },
+    {
+        "Name":  "system:service-account-issuer-discovery",
+        "Rules":  [
+                      {
+                          "nonResourceURLs":  [
+                                                  "/.well-known/openid-configuration",
+                                                  "/.well-known/openid-configuration/",
+                                                  "/openid/v1/jwks",
+                                                  "/openid/v1/jwks/"
+                                              ],
+                          "verbs":  [
+                                        "get"
+                                    ]
+                      }
+                  ]
+    }
+]

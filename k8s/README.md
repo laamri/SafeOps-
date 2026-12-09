@@ -125,12 +125,14 @@ browser cannot resolve that host.
 
 ## Operational notes
 
-- This Kustomize bundle includes eight dedicated workload ServiceAccounts, disabled
+- This Kustomize bundle includes eight dedicated workload ServiceAccounts (seven
+  referenced by current templates; one retained for the legacy lab deployment), disabled
   automatic API token mounting, and viewer/developer Roles bound to the human groups
   `tiko-viewers` and `tiko-developers` in namespace `tiko`. These bindings do not
   authenticate users or create group memberships. See [RBAC progress and evidence](../docs/rbac.md).
-  The security lab has applied only the security resources; prepare images and test
-  credentials before deploying the full application bundle there.
+  The security lab runs the pre-merge application and passed local RBAC validation
+  on 2026-12-09. The latest application architecture still needs deployment work;
+  do not treat those local results as validation of updated images or EKS.
 
 - PostgreSQL is a single-replica StatefulSet with a PVC; use a suitable storage class and backup
   policy for any non-demo environment. Init scripts run only on an empty data directory.
