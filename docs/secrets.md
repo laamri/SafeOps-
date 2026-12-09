@@ -2,21 +2,26 @@
 
 ## Current status
 
-The initial local proof of concept was completed on 2026-12-09 in
-`kind-tiko-security-lab`. This covers sections 3, 4 and 5 of the supplied plan:
-controller installation, public certificate retrieval, and creation and automatic
-decryption of a fictitious `sealed-demo` Secret. A3-8 remains in progress.
+The local controller, demo recreation, encrypted key backup and application
+Secret adoption were validated on 2026-12-09 in `kind-tiko-security-lab`. Both
+`sealed-demo` and `tiko-secrets` are `Synced=True`. A3-8 remains in progress:
+kind-specific Kustomize integration, Gitleaks review and team GitOps integration
+are still pending.
 
 The controller is Ready, the SealedSecret is `Synced=True`, and the generated
 Opaque Secret contains the two expected demo values. Controller-side validation
 accepts the original ciphertext and rejects changes to its name or namespace.
 
-The existing `tiko-secrets` has the same UID and resourceVersion as before the
-installation and still has 15 entries. Application Pods remain Ready with the
-same restart counts. No application Secret was migrated, no private key was
-exported, and neither Minikube nor EKS was changed.
+The application Secret was adopted in place: its UID is unchanged and all 15
+data values compare exactly with the pre-migration snapshot. Its resourceVersion
+changed as expected when annotations and ownership were updated. Application
+Pods remain Ready with the same restart counts, both PVCs are Bound, and the
+health and HTTP checks pass. No passwords were regenerated and the application
+Secret was not deleted. The common Kustomize configuration, Minikube and EKS
+were left unchanged.
 
-Reviewable evidence: [initial A3-8 validation record](validation/A3-8-2026-12-09-poc.txt).
+Reviewable evidence: [initial proof of concept](validation/A3-8-2026-12-09-poc.txt)
+and [recreation, backup and migration results](validation/A3-8-2026-12-09.txt).
 
 ## Controller installation
 
@@ -39,9 +44,11 @@ Docker Desktop DNS failure; Kubernetes retried successfully without a registry
 or cluster configuration change.
 
 Local files are under the ignored `security-lab/sealed-secrets/` directory:
-`controller-values.yaml`, `sealed-secrets-2.22.0.tgz`, `kind-public-cert.pem`, and
-`sealed-demo.yaml`. These files are not currently part of the application
-Kustomize bundle or team GitOps configuration.
+`controller-values.yaml`, `sealed-secrets-2.22.0.tgz`, `kind-public-cert.pem`,
+`sealed-demo.yaml`, and `sealed-tiko-secrets.yaml`. These files are not currently
+part of the application Kustomize bundle or team GitOps configuration. The last
+file contains the 15 real values encrypted for this kind controller only; it
+contains no copied Secret annotations, plaintext data or stringData template.
 
 The values used were:
 
@@ -124,29 +131,135 @@ Strict-scope negative checks changed both the outer and template metadata in
 memory. A renamed copy and a copy targeting `default` were rejected by
 `kubeseal --validate`. Neither altered copy was applied to Kubernetes.
 
+## Demo recreation
+
+Only `Secret/sealed-demo` was deleted; the controller and its SealedSecret were
+retained. The controller recreated the Secret in approximately 1.3 seconds.
+The old UID was `317e1709-dce3-41d8-87c2-967fef3182f1`; the new UID is
+`1aa04520-9270-4b3a-b1a0-a9066b9ccd2b`. Both data entries compared exactly in
+memory, and the new Secret's owner reference still points to the unchanged
+SealedSecret UID `9f05a69a-cdfe-494c-bd4f-05078eb441ba`.
+
+The acceptance test checked the UID change, identical data, retained
+SealedSecret and correct owner reference. This deletion test was not performed
+on the application Secret.
+
+## Encrypted sealing-key backup
+
+All controller key Secrets selected by the label
+`sealedsecrets.bitnami.com/sealed-secrets-key` were captured in memory. One TLS
+Secret, `sealed-secrets-keyc8xqg`, was present and its public certificate matched
+the certificate used for sealing. The JSON export was protected with Windows
+DPAPI `CurrentUser` before any file write.
+
+The encrypted file is outside Git:
+
+```text
+%USERPROFILE%\devsecops-private-backups\sealed-secrets-kind-2026-12-09-160055081Z.dpapi
+```
+
+The directory and file have protected ACLs restricted to the current Windows
+user and SYSTEM. The file is 7,670 bytes. Its SHA256 is
+`6E9FEDB2FAC028F14C8EC17BD8C3EEAB0B1A467B0B5944F5D74D53EE6626787F`.
+DPAPI decryption in memory produced the exact original JSON. Neither the private
+key export nor the recovered plaintext was saved to disk or printed.
+
+To verify local recovery, use the same Windows user/profile and decrypt in memory:
+
+```powershell
+Add-Type -AssemblyName System.Security
+$backupFile = Join-Path $env:USERPROFILE (
+  'devsecops-private-backups\sealed-secrets-kind-2026-12-09-160055081Z.dpapi'
+)
+$recoveredBytes = [Security.Cryptography.ProtectedData]::Unprotect(
+  [IO.File]::ReadAllBytes($backupFile), $null,
+  [Security.Cryptography.DataProtectionScope]::CurrentUser
+)
+# Keep recovered key material in memory; do not print it or write it into Git.
+[Array]::Clear($recoveredBytes, 0, $recoveredBytes.Length)
+Remove-Variable recoveredBytes
+```
+
+This verifies local decryption and integrity, not a full disaster recovery
+exercise. DPAPI depends on the Windows account/profile; this file alone does not
+provide recovery after complete loss of the computer. A recoverable protected
+copy in the team's approved vault and a restoration test on an independent
+cluster remain handoff requirements. Refresh the key backup after controller
+key renewal before depending on newly sealed resources.
+
+## Adoption of the application Secret
+
+Migration proceeded only after the demo recreation and key-backup checks passed.
+The current public certificate was fetched again and confirmed to be included
+in the verified backup. The existing Secret was read into memory; a clean input
+contained only its name, namespace, type and data, with no original annotations
+or server-managed metadata.
+
+The clean input was sealed with `--scope strict` into
+`security-lab/sealed-secrets/sealed-tiko-secrets.yaml`. The manifest contains
+exactly 15 encrypted entries. The controller accepted `kubeseal --validate`
+before adoption was enabled. A resourceVersion precondition on the annotation
+guarded against overwriting a concurrently modified Secret.
+
+The adoption operations were:
+
+```powershell
+# $originalVersion is captured from the pre-migration Secret, not hard-coded.
+kubectl --context $ctx annotate secret tiko-secrets -n tiko `
+  sealedsecrets.bitnami.com/managed=true --overwrite `
+  --resource-version=$originalVersion
+kubectl --context $ctx apply -f "$lab\sealed-tiko-secrets.yaml"
+kubectl --context $ctx wait --for=condition=Synced `
+  sealedsecret/tiko-secrets -n tiko --timeout=60s
+```
+
+After synchronization, a case-sensitive comparison of every data key and value
+found zero differences. Both snapshots contain 15 entries. Secret UID
+`54191bac-4e44-439b-8534-bab2d062124c` was preserved. Its owner reference now
+points to `SealedSecret/tiko-secrets`, UID
+`f84d6c6f-1f4f-4ec6-b3f6-4d93f393967d`.
+
+Ownership introduces a deletion dependency: deleting this SealedSecret can
+garbage-collect the application Secret. Protect the resource against unintended
+deletion/pruning when preparing the GitOps configuration. The common Kustomize
+bundle still references `secret.yaml`; the dedicated kind integration must
+reconcile that entry with the encrypted desired state before that bundle is
+used for this managed Secret. No common Kustomize change was made in this phase.
+
+Post-migration verification passed: seven application Pods Ready, bootstrap Job
+complete, unchanged restart counts, both PVCs Bound, and all four gateway/business
+health probes `UP`. The frontend and three authenticated read routes return
+HTTP 200; four unauthenticated API routes return HTTP 401. These checks used the
+existing loopback frontend forward and an OAuth token kept in memory; no
+application rollout or credential rotation was performed.
+
 ## Remaining acceptance work
 
 - [x] Install the Helm controller in the kind lab.
 - [x] Fetch and inspect its public certificate.
 - [x] Create an independent encrypted demo.
 - [x] Verify automatic decryption and strict name/namespace binding.
-- [ ] Delete only the generated demo Secret and prove automatic recreation.
-- [ ] Back up the controller's private sealing keys outside Git and verify recovery.
-- [ ] Migrate the 15 live `tiko-secrets` values without changing their values.
+- [x] Delete only the generated demo Secret and prove automatic recreation.
+- [x] Back up private sealing keys outside Git and verify local DPAPI recovery.
+- [x] Adopt the 15 live `tiko-secrets` values with identical credentials and no rollout.
+- [ ] Arrange a portable protected team backup and test independent-cluster recovery.
 - [ ] Integrate the appropriate encrypted manifests and controller configuration
   into Kustomize/GitOps after confirming the team destination.
 - [ ] Perform the final plaintext-secret audit before publication.
-- [x] Record the initial procedure and evidence; extend them for the remaining tests.
+- [x] Record the controller, recreation, backup and migration procedures and evidence.
 - [ ] Publish the contribution, obtain review and validate the target environment.
 
-The next acceptance test is recreation of the independent demo Secret. The real
-application Secret remains outside this test. Complete key backup and recovery
-planning before migrating the application credentials. The public certificate
-export is not a private-key backup, and this lab ciphertext cannot be assumed to
-work with an EKS controller using different keys.
+The next implementation step is a kind-specific Kustomize configuration and the
+final plaintext-secret/Git history audit. Publishing and GitOps integration
+remain separate team handoff work. This lab ciphertext cannot be assumed to work
+with an EKS controller using different keys. Browser sign-in and business-write
+workflows, a controller-key restoration on another cluster, and an off-machine
+disaster recovery exercise have not been validated here.
 
 ## References
 
 - [Official Helm installation and controller naming](https://github.com/bitnami/sealed-secrets#helm-chart)
 - [Official scope definitions](https://github.com/bitnami/sealed-secrets#scopes)
 - [Official Helm chart](https://github.com/bitnami/sealed-secrets/tree/main/helm/sealed-secrets)
+- [Official adoption of an existing Secret](https://github.com/bitnami/sealed-secrets#managing-existing-secrets)
+- [Official key-backup procedure](https://github.com/bitnami/sealed-secrets#how-can-i-do-a-backup-of-my-sealedsecrets)
