@@ -1,0 +1,86 @@
+name: sonar-remediate
+
+on:
+  workflow_run:
+    workflows: ["ci-dev"]
+    types: [completed]
+    branches:
+      - feature1
+      - main
+      - feature/test
+
+permissions:
+  contents: read
+
+jobs:
+  dispatch-copilot:
+    name: Trigger Copilot SAST Remediation
+    runs-on: ubuntu-22.04
+    # Only run when ci-dev finishes on a human branch (never recurse on copilot/* branches)
+    if: >-
+      github.event.workflow_run.conclusion != 'cancelled' &&
+      !startsWith(github.event.workflow_run.head_branch, 'copilot/')
+    steps:
+      - name: Check SonarCloud for Blocker/Critical issues & open Copilot task
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          GH_TOKEN: ${{ secrets.COPILOT_DISPATCH_PAT }}
+          REPO: ${{ github.repository }}
+          TARGET_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          # 1. Query SonarCloud API for unresolved BLOCKER/CRITICAL vulnerabilities & bugs
+          RESPONSE=$(curl -s -u "$SONAR_TOKEN:" \
+            "https://sonarcloud.io/api/issues/search?componentKeys=QuantumByte2007_SafeOps&types=VULNERABILITY,BUG&severities=BLOCKER,CRITICAL&resolved=false&ps=50")
+
+          TOTAL=$(echo "$RESPONSE" | jq -r '.total // 0')
+          echo "Found $TOTAL unresolved BLOCKER/CRITICAL SonarCloud findings."
+
+          if [ "$TOTAL" -eq 0 ]; then
+            echo "No critical findings to remediate. Exiting."
+            exit 0
+          fi
+
+          # 2. Deduplication guard: skip if a sonar-autofix issue is already open
+          EXISTING=$(gh issue list \
+            --repo "$REPO" \
+            --label "sonar-autofix" \
+            --state open \
+            --json number \
+            --jq 'length')
+
+          if [ "$EXISTING" -gt 0 ]; then
+            echo "An open sonar-autofix issue already exists. Skipping duplicate dispatch."
+            exit 0
+          fi
+
+          # 3. Ensure the tracking label exists
+          gh label create "sonar-autofix" \
+            --repo "$REPO" \
+            --color "d73a4a" \
+            --description "Automated SonarCloud remediation task" \
+            --force
+
+          # 4. Format top findings into a concise issue prompt
+          FINDINGS=$(echo "$RESPONSE" | jq -r '.issues[:10][] | "- [\(.severity)] `\(.rule)` in `\(.component | split(":")[1])` (line \(.line // "N/A")): \(.message)"')
+
+          BODY=$(cat <<EOF
+          SonarCloud detected **$TOTAL** unresolved \`BLOCKER\`/\`CRITICAL\` issue(s) on branch \`$TARGET_BRANCH\`.
+
+          ### Priority Findings
+          $FINDINGS
+
+          ### Instructions for Copilot
+          1. Query the \`sonarqube\` MCP server for project \`QuantumByte2007_SafeOps\` to inspect the full rule descriptions and taint paths.
+          2. Remediate the findings cleanly across the affected microservices without adding new Maven or npm dependencies.
+          3. Run \`mvn -B -f backend/pom.xml verify\` to ensure all 8 modules compile and pass tests.
+          4. Open a **draft Pull Request** targeting \`$TARGET_BRANCH\` summarizing each fix.
+          EOF
+          )
+
+          # 5. Create the issue and assign @copilot to trigger the Cloud Agent PR
+          gh issue create \
+            --repo "$REPO" \
+            --title "Security: Remediate $TOTAL critical SonarCloud finding(s) on $TARGET_BRANCH" \
+            --body "$BODY" \
+            --label "sonar-autofix" \
+            --assignee "@copilot"

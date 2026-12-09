@@ -1,7 +1,8 @@
 # Tiko development stack. Copy .env.example to .env and replace all credential placeholders.
 # Internal databases and backend services are never published to the host by default.
 
-name: tiko
+# Not "tiko": that name belongs to an older stack that may still run on the same machine.
+name: tiko-v2
 
 services:
   keycloak:
@@ -10,7 +11,7 @@ services:
     environment:
       KC_BOOTSTRAP_ADMIN_USERNAME: ${KC_ADMIN}
       KC_BOOTSTRAP_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD}
-      KC_HOSTNAME: http://localhost:${KEYCLOAK_PORT}
+      KC_HOSTNAME: ${TIKO_AUTH_ORIGIN:-http://localhost:${KEYCLOAK_PORT}}
       KC_HOSTNAME_BACKCHANNEL_DYNAMIC: "true"
       KC_HEALTH_ENABLED: "true"
     ports:
@@ -34,24 +35,34 @@ services:
       interval: 5s
       timeout: 5s
       retries: 40
-      start_period: 20s
+      # the first start builds Keycloak's optimized image (minutes on a loaded machine)
+      start_period: 300s
 
   keycloak-init:
     image: quay.io/keycloak/keycloak:26.7.5
-    entrypoint: ["/bin/bash", "/bootstrap.sh"]
-    # Root is required only to set the gateway-owned secret file on the named volume.
+    entrypoint: ["/bin/bash", "-ec"]
+    command:
+      - |
+        tr -d '\r' < /bootstrap.sh > /tmp/tiko-keycloak-bootstrap.sh
+        exec /bin/bash /tmp/tiko-keycloak-bootstrap.sh
+    # Root is required only to set each service's secret file on its own named volume.
     user: "0:0"
     environment:
       KC_URL: http://keycloak:8080
       KC_ADMIN: ${KC_ADMIN}
       KC_ADMIN_PASSWORD: ${KC_ADMIN_PASSWORD}
-      FRONTEND_ORIGINS: "http://localhost:${FRONTEND_PORT},http://localhost:${FRONTEND_DEV_PORT}"
-      TIKO_CLIENT_PASSWORD: ${TIKO_CLIENT_PASSWORD}
-      TIKO_AGENT_PASSWORD: ${TIKO_AGENT_PASSWORD}
-      TIKO_ADMIN_PASSWORD: ${TIKO_ADMIN_PASSWORD}
+      FRONTEND_ORIGINS: ${TIKO_FRONTEND_ORIGINS:-http://localhost:${FRONTEND_PORT},http://localhost:${FRONTEND_DEV_PORT}}
+      TIKO_SMTP_HOST: ${TIKO_SMTP_HOST:-}
+      TIKO_SMTP_PORT: ${TIKO_SMTP_PORT:-587}
+      TIKO_SMTP_USER: ${TIKO_SMTP_USER:-}
+      TIKO_SMTP_PASSWORD: ${TIKO_SMTP_PASSWORD:-}
+      TIKO_SMTP_AUTH: ${TIKO_SMTP_AUTH:-true}
+      TIKO_SMTP_STARTTLS: ${TIKO_SMTP_STARTTLS:-true}
+      TIKO_MAIL_FROM: ${TIKO_MAIL_FROM:-}
     volumes:
       - ./keycloak/bootstrap.sh:/bootstrap.sh:ro
       - gateway-secrets:/bootstrap
+      - platform-secrets:/platform-bootstrap
     tmpfs:
       - /tmp
     read_only: true
@@ -79,9 +90,9 @@ services:
       APPOINTMENTS_DB_NAME: ${APPOINTMENTS_DB_NAME}
       APPOINTMENTS_DB_USER: ${APPOINTMENTS_DB_USER}
       APPOINTMENTS_DB_PASSWORD: ${APPOINTMENTS_DB_PASSWORD}
-      PROFILES_DB_NAME: ${PROFILES_DB_NAME}
-      PROFILES_DB_USER: ${PROFILES_DB_USER}
-      PROFILES_DB_PASSWORD: ${PROFILES_DB_PASSWORD}
+      PLATFORM_DB_NAME: ${PLATFORM_DB_NAME}
+      PLATFORM_DB_USER: ${PLATFORM_DB_USER}
+      PLATFORM_DB_PASSWORD: ${PLATFORM_DB_PASSWORD}
     volumes:
       - postgres-data:/var/lib/postgresql/data
       - ./db/init.sh:/docker-entrypoint-initdb.d/10-init-databases.sh:ro
@@ -103,12 +114,85 @@ services:
       retries: 20
       start_period: 10s
 
-  queue-service:
-    build: ./backend/queue-service
+  organization-service:
+    build:
+      context: ./backend
+      dockerfile: organization-service/Dockerfile
     environment:
+      TIKO_TENANT_EDGE_URL: ${TIKO_TENANT_EDGE_URL:-}
+      TIKO_MAIL_FROM: ${TIKO_MAIL_FROM:-}
+      SPRING_MAIL_HOST: ${TIKO_SMTP_HOST:-}
+      SPRING_MAIL_PORT: ${TIKO_SMTP_PORT:-587}
+      SPRING_MAIL_USERNAME: ${TIKO_SMTP_USER:-}
+      SPRING_MAIL_PASSWORD: ${TIKO_SMTP_PASSWORD:-}
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_AUTH: ${TIKO_SMTP_AUTH:-true}
+      SPRING_MAIL_PROPERTIES_MAIL_SMTP_STARTTLS_ENABLE: ${TIKO_SMTP_STARTTLS:-true}
+      TIKO_TENANT_DOMAIN: ${TIKO_TENANT_DOMAIN:-}
+      # organization addresses <handle>.<TIKO_TENANT_DOMAIN>: scheme and port as the browser sees them
+      TIKO_TENANT_SCHEME: ${TIKO_TENANT_SCHEME:-https}
+      TIKO_TENANT_PORT: ${TIKO_TENANT_PORT:-}
+      # portal origins kept on the Keycloak "frontend" client next to the organization addresses
+      TIKO_FRONTEND_ORIGINS: ${TIKO_FRONTEND_ORIGINS:-http://localhost:${FRONTEND_PORT},http://localhost:${FRONTEND_DEV_PORT}}
+      TIKO_ARRIVAL_LIFETIME_SECONDS: ${TIKO_ARRIVAL_LIFETIME_SECONDS:-90}
+      SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/${PLATFORM_DB_NAME}"
+      SPRING_DATASOURCE_USERNAME: ${PLATFORM_DB_USER}
+      SPRING_DATASOURCE_PASSWORD: ${PLATFORM_DB_PASSWORD}
+      # shared with the api-gateway: only requests it signed are served
+      TIKO_CONTEXT_KEY: ${TIKO_CONTEXT_KEY}
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080
+      # links in the (simulated) e-mails point to the web app served by the frontend container
+      PLATFORM_PUBLIC_URL: ${TIKO_PORTAL_ORIGIN:-http://localhost:${FRONTEND_PORT}}
+      SPRING_CONFIG_IMPORT: optional:file:/bootstrap/platform.properties
+      # payments: Stripe TEST mode when both keys are set (from .env, never committed), else the fake provider
+      PLATFORM_PAYMENTS_PROVIDER: ${PLATFORM_PAYMENTS_PROVIDER:-auto}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # plan prices are not decided: provisional TEST prices (centimes), only to try Stripe test mode
+      PLATFORM_PROVISIONAL_PRICES: ${PLATFORM_PROVISIONAL_PRICES:-}
+      # purge of a cancelled organization in the other services
+      PLATFORM_SERVICES_QUEUEURL: http://queue-service:8081
+      PLATFORM_SERVICES_APPOINTMENTURL: http://appointment-service:8082
+    volumes:
+      - platform-secrets:/bootstrap:ro
+    # internal only: no published port, reachable through the gateway
+    tmpfs:
+      - /tmp
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    cpus: 0.75
+    restart: unless-stopped
+    networks:
+      - backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak-init:
+        condition: service_completed_successfully
+
+  queue-service:
+    build:
+      context: ./backend
+      dockerfile: queue-service/Dockerfile
+    environment:
+      TIKO_RESOURCE_POLICY_URL: http://organization-service:8085
+      TIKO_QUEUE_REQUEUE_EXPIRED_ONCE: ${TIKO_QUEUE_REQUEUE_EXPIRED_ONCE:-false}
+      TIKO_QUEUE_WALK_IN_CAPACITY_RESERVE_PERCENT: ${TIKO_QUEUE_WALK_IN_CAPACITY_RESERVE_PERCENT:-0}
+      TIKO_ESTIMATION_URL: http://estimation-service:8086
+      TIKO_NOTIFICATIONS_RABBIT_ENABLED: "true"
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: tiko
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      SPRING_RABBITMQ_PUBLISHER_CONFIRM_TYPE: correlated
+      SPRING_RABBITMQ_PUBLISHER_RETURNS: "true"
       SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/${QUEUE_DB_NAME}"
       SPRING_DATASOURCE_USERNAME: ${QUEUE_DB_USER}
       SPRING_DATASOURCE_PASSWORD: ${QUEUE_DB_PASSWORD}
+      # shared with the api-gateway: only requests it signed are served
+      TIKO_CONTEXT_KEY: ${TIKO_CONTEXT_KEY}
+      # the REAL organization status, asked on every ticket / appointment creation
+      PLATFORM_SERVICE_URL: http://organization-service:8085
     tmpfs:
       - /tmp
     read_only: true
@@ -123,12 +207,125 @@ services:
       postgres:
         condition: service_healthy
 
-  appointment-service:
-    build: ./backend/appointment-service
+  # Local SMTP server for development: accepts every message and keeps it, never relays it.
+  # Web UI and API on http://localhost:${MAILPIT_UI_PORT:-8025}. In production set TIKO_SMTP_* to a real provider.
+  mailpit:
+    image: axllent/mailpit:v1.27
     environment:
+      MP_MAX_MESSAGES: 5000
+      MP_SMTP_AUTH_ACCEPT_ANY: "true"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "true"
+    ports:
+      - "127.0.0.1:${MAILPIT_UI_PORT:-8025}:8025"
+    restart: unless-stopped
+    networks:
+      - edge
+      - backend
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4
+    hostname: rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: tiko
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    restart: unless-stopped
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  notification-service:
+    build:
+      context: ./backend
+      dockerfile: notification-service/Dockerfile
+    environment:
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      QUEUE_SERVICE_URL: http://queue-service:8081
+      TIKO_CONTEXT_KEY: ${TIKO_CONTEXT_KEY}
+      PLATFORM_SERVICE_URL: http://organization-service:8085
+    tmpfs:
+      - /tmp
+    read_only: true
+    restart: unless-stopped
+    networks:
+      - backend
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      organization-service:
+        condition: service_healthy
+
+  ticket-service:
+    build:
+      context: ./backend
+      dockerfile: ticket-service/Dockerfile
+    environment:
+      TIKO_CONTEXT_KEY: ${TIKO_CONTEXT_KEY}
+      QUEUE_SERVICE_URL: http://queue-service:8081
+    tmpfs:
+      - /tmp
+    read_only: true
+    restart: unless-stopped
+    networks:
+      - backend
+
+  user-service:
+    build:
+      context: ./backend
+      dockerfile: user-service/Dockerfile
+    environment:
+      TIKO_CONTEXT_KEY: ${TIKO_CONTEXT_KEY}
+    tmpfs:
+      - /tmp
+    read_only: true
+    restart: unless-stopped
+    networks:
+      - backend
+
+  estimation-service:
+    build:
+      context: ./backend
+      dockerfile: estimation-service/Dockerfile
+    environment:
+      TIKO_CONTEXT_KEY: ${TIKO_CONTEXT_KEY}
+    tmpfs:
+      - /tmp
+    read_only: true
+    restart: unless-stopped
+    networks:
+      - backend
+
+  appointment-service:
+    build:
+      context: ./backend
+      dockerfile: appointment-service/Dockerfile
+    environment:
+      TICKET_SERVICE_URL: http://ticket-service:8089
+      TIKO_NOTIFICATIONS_RABBIT_ENABLED: "true"
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_USERNAME: tiko
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD}
+      SPRING_RABBITMQ_PUBLISHER_CONFIRM_TYPE: correlated
+      SPRING_RABBITMQ_PUBLISHER_RETURNS: "true"
       SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/${APPOINTMENTS_DB_NAME}"
       SPRING_DATASOURCE_USERNAME: ${APPOINTMENTS_DB_USER}
       SPRING_DATASOURCE_PASSWORD: ${APPOINTMENTS_DB_PASSWORD}
+      # shared with the api-gateway: only requests it signed are served
+      TIKO_CONTEXT_KEY: ${TIKO_CONTEXT_KEY}
+      # the REAL organization status, asked on every ticket / appointment creation
+      PLATFORM_SERVICE_URL: http://organization-service:8085
+      QUEUE_SERVICE_URL: http://queue-service:8081
     tmpfs:
       - /tmp
     read_only: true
@@ -143,35 +340,42 @@ services:
       postgres:
         condition: service_healthy
 
-  profile-notification-service:
-    build: ./backend/profile-notification-service
+  onboarding-service:
+    build:
+      context: ./backend
+      dockerfile: onboarding-service/Dockerfile
     environment:
-      SPRING_DATASOURCE_URL: "jdbc:postgresql://postgres:5432/${PROFILES_DB_NAME}"
-      SPRING_DATASOURCE_USERNAME: ${PROFILES_DB_USER}
-      SPRING_DATASOURCE_PASSWORD: ${PROFILES_DB_PASSWORD}
-    tmpfs:
-      - /tmp
-    read_only: true
-    security_opt:
-      - no-new-privileges:true
-    mem_limit: 512m
-    cpus: 0.75
-    restart: unless-stopped
+      TIKO_CONTEXT_KEY: ${TIKO_CONTEXT_KEY}
+      PLATFORM_SERVICE_URL: http://organization-service:8085
     networks:
       - backend
     depends_on:
-      postgres:
+      organization-service:
         condition: service_healthy
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
 
   api-gateway:
-    build: ./backend/api-gateway
+    build:
+      context: ./backend
+      dockerfile: api-gateway/Dockerfile
     environment:
+      TIKO_TENANT_DOMAIN: ${TIKO_TENANT_DOMAIN:-}
+      TIKO_PORTAL_HOST: ${TIKO_PORTAL_HOST:-localhost}
+      TICKET_SERVICE_URL: http://ticket-service:8089
+      NOTIFICATION_SERVICE_URL: http://notification-service:8090
+      ONBOARDING_SERVICE_URL: http://onboarding-service:8091
+      USER_SERVICE_URL: http://user-service:8087
       PROVIDER_URL: http://keycloak:8080
-      PROVIDER_JWT_ISSUER: http://localhost:${KEYCLOAK_PORT}/realms/tiko
+      PROVIDER_JWT_ISSUER: ${TIKO_AUTH_ORIGIN:-http://localhost:${KEYCLOAK_PORT}}/realms/tiko
       PROVIDER_SELF_TEST: "true"
       QUEUE_SERVICE_URL: http://queue-service:8081
       APPOINTMENT_SERVICE_URL: http://appointment-service:8082
-      PROFILE_SERVICE_URL: http://profile-notification-service:8083
+      PLATFORM_SERVICE_URL: http://organization-service:8085
+      # signs each request's caller context; the services check it
+      TIKO_CONTEXT_KEY: ${TIKO_CONTEXT_KEY}
       SPRING_CONFIG_IMPORT: optional:file:/bootstrap/gateway.properties
     volumes:
       - gateway-secrets:/bootstrap:ro
@@ -189,20 +393,24 @@ services:
       - edge
       - backend
     depends_on:
+      onboarding-service:
+        condition: service_started
+      ticket-service:
+        condition: service_healthy
       keycloak-init:
         condition: service_completed_successfully
       queue-service:
         condition: service_healthy
       appointment-service:
         condition: service_healthy
-      profile-notification-service:
+      organization-service:
         condition: service_healthy
 
   frontend:
     build:
       context: ./frontend
       args:
-        VITE_KEYCLOAK_URL: http://localhost:${KEYCLOAK_PORT}
+        VITE_KEYCLOAK_URL: ${TIKO_AUTH_ORIGIN:-http://localhost:${KEYCLOAK_PORT}}
         VITE_KEYCLOAK_REALM: tiko
         VITE_KEYCLOAK_CLIENT_ID: frontend
     ports:
@@ -231,7 +439,9 @@ volumes:
   keycloak-data:
   keycloak-quarkus-cache:
   postgres-data:
+  rabbitmq-data:
   gateway-secrets:
+  platform-secrets:
 
 networks:
   edge:

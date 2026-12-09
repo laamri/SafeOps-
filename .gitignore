@@ -1,4 +1,6 @@
 .env
+.env.*
+!.env.example
 **/target/
 node_modules/
 dist/
@@ -7,3 +9,10 @@ evidence/
 *.log
 security-lab/
 
+test-results/
+playwright-report/
+
+/.idea/
+/backend/profile-notification-service/
+/backend/staff-admin/
+__pycache__/

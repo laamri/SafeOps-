@@ -3,6 +3,7 @@ package ma.ensa.apigateway.auth.web;
 import jakarta.servlet.http.HttpServletRequest;
 import ma.ensa.apigateway.auth.AuthenticatedUser;
 import ma.ensa.apigateway.auth.JwksProvider;
+import ma.ensa.tiko.context.ContextHeaders;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -43,8 +44,7 @@ public class AuthenticationController {
     @GetMapping("/forwarded")
     public Map<String, String> forwarded(HttpServletRequest request) {
         Map<String, String> forwarded = new LinkedHashMap<>();
-        for (String name : List.of(AuthenticatedRequest.SUBJECT, AuthenticatedRequest.USERNAME,
-                AuthenticatedRequest.EMAIL, AuthenticatedRequest.CLIENT, AuthenticatedRequest.ROLES)) {
+        for (String name : ContextHeaders.ALL) {
             forwarded.put(name, request.getHeader(name));
         }
         return forwarded;

@@ -17,7 +17,11 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: maven
-    directory: /backend/profile-notification-service
+    directory: /backend/organization-service
+    schedule:
+      interval: weekly
+  - package-ecosystem: maven
+    directory: /backend/tiko-context
     schedule:
       interval: weekly
   - package-ecosystem: npm
@@ -41,7 +45,7 @@ updates:
     schedule:
       interval: weekly
   - package-ecosystem: docker
-    directory: /backend/profile-notification-service
+    directory: /backend/organization-service
     schedule:
       interval: weekly
   - package-ecosystem: docker

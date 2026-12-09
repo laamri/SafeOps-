@@ -10,33 +10,16 @@ public final class Views {
     private Views() {
     }
 
-    public record CreateAppointmentRequest(
-            @jakarta.validation.constraints.NotBlank
-            @jakarta.validation.constraints.Size(max = 128)
-            String establishmentId,
-            @jakarta.validation.constraints.NotNull
-            @jakarta.validation.constraints.Positive
-            Long queueId,
-            @jakarta.validation.constraints.NotNull
-            Instant startsAt,
-            @jakarta.validation.constraints.NotBlank
-            @jakarta.validation.constraints.Size(max = 500)
-            String reason
-    ) {
+    public record AppointmentView(UUID id, String siteId, Long queueId, Instant startsAt, String reason,
+                                  AppointmentStatus status, Instant createdAt, String customerName) {
     }
 
-    public record AppointmentView(
-            UUID id,
-            String ownerSubject,
-            String establishmentId,
-            Long queueId,
-            Instant startsAt,
-            String reason,
-            AppointmentStatus status,
-            Instant createdAt
-    ) {
-    }
-
-    public record ApiError(Instant timestamp, int status, String error, String message, String path) {
+    public record BookRequest(
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 128) String siteId,
+            @jakarta.validation.constraints.NotNull Long queueId,
+            @jakarta.validation.constraints.NotNull @jakarta.validation.constraints.Future Instant startsAt,
+            @jakarta.validation.constraints.NotBlank @jakarta.validation.constraints.Size(max = 500) String reason,
+            @jakarta.validation.constraints.Size(max = 120) String customerName,
+            @jakarta.validation.constraints.Email @jakarta.validation.constraints.Size(max = 254) String customerEmail) {
     }
 }

@@ -1,0 +1,30 @@
+[data-workspace-theme] {
+  --workspace-tint: color-mix(in srgb, var(--workspace-accent) 10%, white);
+  --workspace-ink: color-mix(in srgb, var(--workspace-accent) 55%, #102035);
+  background: color-mix(in srgb, var(--workspace-accent) 5%, white);
+}
+
+[data-workspace-theme] :is(.dash-sidebar, .tenant-links .active, .tenant-links [aria-current="page"], .org-mark) {
+  background-color: var(--workspace-tint);
+  color: var(--workspace-ink);
+}
+
+[data-workspace-theme] :is(.label, .text-link, .back-link, .brand-word > span) {
+  color: var(--workspace-ink);
+}
+
+[data-workspace-theme] :is(.btn-dark, .btn-teal, .slot.selected, .brand-mark) {
+  background: var(--workspace-accent);
+  border-color: var(--workspace-accent);
+  color: var(--workspace-on-accent);
+}
+
+[data-workspace-theme] .brand-mark i {
+  background: var(--workspace-on-accent);
+}
+
+[data-workspace-theme] :is(input, select, textarea):focus {
+  outline: 2px solid var(--workspace-accent);
+  outline-offset: 1px;
+  border-color: var(--workspace-accent);
+}

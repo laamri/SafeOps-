@@ -1,0 +1,45 @@
+.operations-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0 0 20px;
+}
+.operations-tabs > * {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 6px 14px;
+  color: var(--workspace-ink, #183e49);
+  background: #fff;
+  border: 1px solid #d7e5de;
+  border-radius: 10px;
+  font-weight: 650;
+  text-decoration: none;
+}
+.operations-tabs > :is([aria-current="page"], [aria-pressed="true"]) {
+  color: var(--workspace-on-accent, #fff);
+  background: var(--workspace-accent, #146453);
+  border-color: transparent;
+}
+.operations-tabs > :focus-visible, .operations-table :focus-visible {
+  outline: 2px solid var(--workspace-ink, #183e49);
+  outline-offset: 2px;
+}
+.operations-summary {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 175px), 1fr));
+  gap: 12px;
+}
+.operations-summary > div {
+  display: grid;
+  padding: 16px;
+  border: 1px solid #d7e5de;
+  border-radius: 12px;
+}
+.operations-summary strong { font-size: 1.6rem; }
+.operations-table { overflow: auto; margin-block: 16px; max-width: 100%; }
+.operations-table table { width: max-content; min-width: 100%; }
+.operations-table :is(th, td) { padding: 10px 14px; font-size: .9rem; }
+.operations-table input[type="checkbox"] { width: 20px; height: 20px; min-height: auto; }
+.operations-table tr { cursor: default; }
+.resource-highlight { outline: 2px solid var(--workspace-ink, #183e49); }

@@ -133,10 +133,6 @@ kc update "clients/$BACKEND_UUID" -r "$REALM" -s "secret=$BACKEND_CLIENT_SECRET"
 ensure_audience_mapper frontend
 ensure_audience_mapper "$BACKEND_CLIENT_ID"
 
-ensure_user client "$TIKO_CLIENT_PASSWORD" client@tiko.test Sara Benali client
-ensure_user agent "$TIKO_AGENT_PASSWORD" agent@tiko.test Mehdi Karim agent
-ensure_user admin "$TIKO_ADMIN_PASSWORD" admin@tiko.test Lina Berrada admin
-kc add-roles -r "$REALM" --uusername admin --rolename agent
 
 SECRET=$(kc get "clients/$BACKEND_UUID/client-secret" -r "$REALM" \
   | sed -n 's/.*"value"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')

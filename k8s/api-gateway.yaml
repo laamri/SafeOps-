@@ -24,7 +24,7 @@ spec:
       labels:
         app: api-gateway
         role: gateway
-  
+
     spec:
       serviceAccountName: sa-api-gateway
       automountServiceAccountToken: false
