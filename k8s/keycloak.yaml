@@ -38,6 +38,8 @@ spec:
         app: keycloak
         role: identity
     spec:
+      serviceAccountName: sa-keycloak
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000

@@ -25,6 +25,8 @@ spec:
         app: appointment-service
         role: business-service
     spec:
+      serviceAccountName: sa-appointment-service
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001

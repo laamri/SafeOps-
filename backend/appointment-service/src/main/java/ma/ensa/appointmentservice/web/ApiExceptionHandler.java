@@ -1,58 +1,63 @@
 package ma.ensa.appointmentservice.web;
 
-import ma.ensa.appointmentservice.web.Views.ApiError;
-import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataAccessException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
-import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.bind.MissingServletRequestParameterException;
-import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
-import java.time.Instant;
+import java.sql.SQLException;
+import java.util.Map;
 
+/** Every refusal leaves as {"code": "...", "status": n}, the shape every Tiko service uses. */
 @RestControllerAdvice
 public class ApiExceptionHandler {
 
+    private static final Logger log = LoggerFactory.getLogger(ApiExceptionHandler.class);
+    /** PostgreSQL: "new row violates row-level security policy". */
+    private static final String RLS_VIOLATION = "42501";
+
     @ExceptionHandler(ResponseStatusException.class)
-    public ResponseEntity<ApiError> responseStatus(ResponseStatusException exception, HttpServletRequest request) {
-        HttpStatusCode status = exception.getStatusCode();
-        String message = exception.getReason() == null ? status.toString() : exception.getReason();
-        return error(status, message, request);
+    ResponseEntity<Map<String, Object>> status(ResponseStatusException e) {
+        return body(e.getStatusCode(), e.getReason() == null ? "ERROR" : e.getReason());
     }
 
-    @ExceptionHandler(MethodArgumentNotValidException.class)
-    public ResponseEntity<ApiError> validation(MethodArgumentNotValidException exception, HttpServletRequest request) {
-        String message = exception.getBindingResult().getFieldErrors().stream()
-                .findFirst()
-                .map(error -> error.getField() + ": " + error.getDefaultMessage())
-                .orElse("request validation failed");
-        return error(HttpStatus.BAD_REQUEST, message, request);
-    }
-
-    @ExceptionHandler(HttpMessageNotReadableException.class)
-    public ResponseEntity<ApiError> unreadable(HttpMessageNotReadableException exception, HttpServletRequest request) {
-        return error(HttpStatus.BAD_REQUEST, "request body is invalid", request);
-    }
-
-    @ExceptionHandler({MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class})
-    public ResponseEntity<ApiError> invalidParameter(Exception exception, HttpServletRequest request) {
-        return error(HttpStatus.BAD_REQUEST, "request parameter is invalid", request);
+    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
+            MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class})
+    ResponseEntity<Map<String, Object>> invalid(Exception e) {
+        return body(HttpStatus.BAD_REQUEST, "INVALID");
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
-    public ResponseEntity<ApiError> methodNotAllowed(HttpRequestMethodNotSupportedException exception,
-                                                      HttpServletRequest request) {
-        return error(HttpStatus.METHOD_NOT_ALLOWED, "request method is not supported", request);
+    ResponseEntity<Map<String, Object>> method(HttpRequestMethodNotSupportedException e) {
+        return body(HttpStatus.METHOD_NOT_ALLOWED, "METHOD_NOT_ALLOWED");
     }
 
-    private ResponseEntity<ApiError> error(HttpStatusCode status, String message, HttpServletRequest request) {
-        ApiError body = new ApiError(Instant.now(), status.value(), status.toString(), message, request.getRequestURI());
-        return ResponseEntity.status(status).body(body);
+    /** A write the database refused because the row is not the caller's: 403, never a 500. */
+    @ExceptionHandler(DataAccessException.class)
+    ResponseEntity<Map<String, Object>> database(DataAccessException e) {
+        for (Throwable cause = e; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sql && RLS_VIOLATION.equals(sql.getSQLState())) {
+                return body(HttpStatus.FORBIDDEN, "FORBIDDEN");
+            }
+        }
+        if (e instanceof org.springframework.dao.DataIntegrityViolationException) {
+            return body(HttpStatus.CONFLICT, "CONFLICT");
+        }
+        log.error("database error", e);
+        return body(HttpStatus.INTERNAL_SERVER_ERROR, "ERROR");
+    }
+
+    private static ResponseEntity<Map<String, Object>> body(HttpStatusCode status, String code) {
+        return ResponseEntity.status(status).body(Map.of("code", code, "status", status.value()));
     }
 }

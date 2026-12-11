@@ -10,6 +10,8 @@ spec:
         app: keycloak-bootstrap
         role: identity-bootstrap
     spec:
+      serviceAccountName: sa-keycloak-bootstrap
+      automountServiceAccountToken: false
       restartPolicy: OnFailure
       securityContext:
         runAsNonRoot: true
@@ -44,21 +46,6 @@ spec:
                 configMapKeyRef:
                   name: tiko-config
                   key: FRONTEND_ORIGINS
-            - name: TIKO_CLIENT_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: tiko-secrets
-                  key: TIKO_CLIENT_PASSWORD
-            - name: TIKO_AGENT_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: tiko-secrets
-                  key: TIKO_AGENT_PASSWORD
-            - name: TIKO_ADMIN_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: tiko-secrets
-                  key: TIKO_ADMIN_PASSWORD
           volumeMounts:
             - name: bootstrap
               mountPath: /bootstrap

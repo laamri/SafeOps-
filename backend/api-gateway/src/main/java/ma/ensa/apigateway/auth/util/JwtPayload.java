@@ -27,6 +27,10 @@ public record JwtPayload(
         String name,
         String preferred_username,
         String email,
+        Boolean email_verified,
+        // Keycloak group paths. Parsed but NOT used for tenancy (memberships live in the platform database). Array in the token, but the
+        // StringOrSetDeserializer in JwtAdapter also accepts a single string.
+        Set<String> groups,
         // roles, the whole point of the token for a gateway.
         RealmAccess realm_access,
         Map<String, ResourceAccess> resource_access
@@ -34,6 +38,10 @@ public record JwtPayload(
 ) {
     public Set<String> aud() {
         return aud == null ? Set.of() : aud;
+    }
+
+    public Set<String> groups() {
+        return groups == null ? Set.of() : groups;
     }
 
     public Map<String, ResourceAccess> resource_access() {

@@ -25,6 +25,8 @@ spec:
         app: queue-service
         role: business-service
     spec:
+      serviceAccountName: sa-queue-service
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001

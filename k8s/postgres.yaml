@@ -27,6 +27,8 @@ spec:
         app: postgres
         role: database
     spec:
+      serviceAccountName: sa-postgres
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 70

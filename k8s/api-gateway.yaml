@@ -24,7 +24,10 @@ spec:
       labels:
         app: api-gateway
         role: gateway
+
     spec:
+      serviceAccountName: sa-api-gateway
+      automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001

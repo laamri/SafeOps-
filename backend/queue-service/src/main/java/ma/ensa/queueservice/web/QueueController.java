@@ -1,17 +1,22 @@
 package ma.ensa.queueservice.web;
 
+import ma.ensa.tiko.context.Module;
+
 import jakarta.validation.Valid;
 import ma.ensa.queueservice.domain.QueueService;
-import ma.ensa.queueservice.domain.TicketStatus;
-import ma.ensa.queueservice.security.CurrentUser;
 import ma.ensa.queueservice.web.Views.CounterView;
-import ma.ensa.queueservice.web.Views.EstablishmentView;
-import ma.ensa.queueservice.web.Views.TakeTicketRequest;
-import ma.ensa.queueservice.web.Views.TicketView;
+import ma.ensa.queueservice.web.Views.QueueCreateRequest;
+import ma.ensa.queueservice.web.Views.QueueRequest;
+import ma.ensa.queueservice.web.Views.QueueStatusRequest;
+import ma.ensa.queueservice.web.Views.QueueView;
+import ma.ensa.queueservice.web.Views.ScheduleRequest;
+import ma.ensa.queueservice.web.Views.WeeklyHoursView;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -22,8 +27,8 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * Every route is reached through the gateway at /api/**, which has already verified the token.
- * Taking a {@link CurrentUser} parameter is what makes a route require an authenticated caller.
+ * Staff endpoints, reached through the api-gateway only (signed caller context, see tiko-context).
+ * Public customer endpoints (QR code, ticket link) come with step 2B.
  */
 @RestController
 @RequestMapping("/api")
@@ -35,60 +40,89 @@ public class QueueController {
         this.service = service;
     }
 
-    // ---- client screens: /search, /establishment/:id, /success, /tickets
-
-    @GetMapping("/establishments")
-    public List<EstablishmentView> establishments(CurrentUser user,
-                                                  @RequestParam(required = false) String q,
-                                                  @RequestParam(required = false) String category) {
-        return service.establishments(q, category);
+    @Module(Module.NONE)
+    @GetMapping("/queues")
+    public List<QueueView> queues(@RequestParam String siteId) {
+        return service.queues(siteId);
     }
 
-    @GetMapping("/establishments/{id}")
-    public EstablishmentView establishment(CurrentUser user, @PathVariable String id) {
-        return service.establishment(id);
-    }
-
-    @PostMapping("/tickets")
+    @Module(Module.NONE)
+    @PostMapping("/queues")
     @ResponseStatus(HttpStatus.CREATED)
-    public TicketView takeTicket(CurrentUser user, @Valid @RequestBody TakeTicketRequest request) {
-        return service.takeTicket(user, request.queueId());
+    public QueueView createQueue(@Valid @RequestBody QueueCreateRequest request) {
+        return service.createQueue(request);
     }
 
-    @GetMapping("/tickets/me")
-    public List<TicketView> myTickets(CurrentUser user) {
-        return service.myActiveTickets(user);
+    @Module(Module.NONE)
+    @PutMapping("/queues/{id}")
+    public QueueView updateQueue(@PathVariable Long id, @Valid @RequestBody QueueRequest request) {
+        return service.updateQueue(id, request);
     }
 
-    @GetMapping("/tickets/{id}")
-    public TicketView ticket(CurrentUser user, @PathVariable UUID id) {
-        return service.myTicket(user, id);
+    @Module(Module.NONE)
+    @DeleteMapping("/queues/{id}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void deleteQueue(@PathVariable Long id) {
+        service.deleteQueue(id);
     }
 
-    @PostMapping("/tickets/{id}/cancel")
-    public TicketView cancel(CurrentUser user, @PathVariable UUID id) {
-        return service.cancel(user, id);
+    @Module(Module.NONE)
+    @GetMapping("/queues/occupied-counters")
+    public List<ma.ensa.queueservice.web.Views.OccupiedCounter> occupiedCounters() {
+        return service.occupiedCounters();
     }
 
-    // ---- counter screen (/tenant, "Guichet"): agent or admin role
-
+    @Module(Module.NONE)
     @GetMapping("/queues/{id}/counter")
-    public CounterView counter(CurrentUser user, @PathVariable Long id) {
-        return service.counter(user, id);
+    public CounterView counter(@PathVariable Long id, @RequestParam(required = false) UUID counterId) {
+        return service.counter(id, counterId);
     }
 
+    @Module(Module.NONE)
+    @GetMapping("/queues/{id}/check-in-code")
+    public java.util.Map<String, String> checkInCode(@PathVariable Long id) {
+        return java.util.Map.of("proof", service.checkInCode(id));
+    }
+
+    @Module(Module.NONE)
     @PostMapping("/queues/{id}/call-next")
-    public CounterView callNext(CurrentUser user, @PathVariable Long id) {
-        return service.callNext(user, id);
+    public CounterView callNext(@PathVariable Long id, @RequestParam(required = false) UUID counterId) {
+        return service.callNext(id, counterId);
     }
 
+    @Module(Module.NONE)
+    @PutMapping("/queues/{id}/status")
+    public CounterView setStatus(@PathVariable Long id, @Valid @RequestBody QueueStatusRequest request) {
+        return service.setOpen(id, request.open());
+    }
+
+    @Module(Module.NONE)
+    @PostMapping("/tickets/{id}/start")
+    public CounterView startService(@PathVariable UUID id) {
+        return service.startService(id);
+    }
+
+    @Module(Module.NONE)
     @PostMapping("/tickets/{id}/served")
-    public CounterView served(CurrentUser user, @PathVariable UUID id) {
-        return service.close(user, id, TicketStatus.SERVED);
+    public CounterView served(@PathVariable UUID id) {
+        return service.serve(id);
     }
 
+    @Module(Module.NONE)
     @PostMapping("/tickets/{id}/no-show")
-    public CounterView noShow(CurrentUser user, @PathVariable UUID id) {
-        return service.close(user, id, TicketStatus.NO_SHOW);
+    public CounterView noShow(@PathVariable UUID id) {
+        return service.noShow(id);
+    }
+
+    @Module(Module.NONE)
+    @GetMapping("/site-hours/{siteId}")
+    public List<WeeklyHoursView> schedule(@PathVariable String siteId) {
+        return service.schedule(siteId);
+    }
+
+    @Module(Module.NONE)
+    @PutMapping("/site-hours/{siteId}")
+    public List<WeeklyHoursView> replaceSchedule(@PathVariable String siteId, @Valid @RequestBody ScheduleRequest request) {
+        return service.replaceSchedule(siteId, request);
     }
 }

@@ -1,0 +1,123 @@
+A5-4 - FINAL LOCAL VALIDATION, LIMITED HARDENING
+Date: 2026-12-11
+Branch: axe5-sayf
+Context: kind-tiko-security-lab
+Source commit: a2c2cc4280bdae2beac0286c922a330b7ad6ef9f
+Kubernetes: v1.35.8
+kube-bench: v0.17.0
+Benchmark: cis-2.0
+Image: aquasec/kube-bench@sha256:6ec44f70a156bc2b622a421c6848b280bfd514fd28ae198d8e78ea1c943984ea
+
+MEASURED TOTALS
+Before: {"PASS": 97, "FAIL": 16, "WARN": 68, "INFO": 0}
+After: {"PASS": 106, "FAIL": 7, "WARN": 68, "INFO": 0}
+Nine FAIL occurrences became PASS; no other control status changed.
+181 node/control result occurrences; these are not a formal CIS compliance score.
+
+PROFILE VALIDATION
+Archived baseline Pod command/args/image checked against the post-hardening Jobs.
+Diagnostic with the same image, --benchmark cis-2.0, --check 4.1.1 and -v 1 printed:
+  Benchmark version: cis-2.0
+  Using config file: cfg/cis-2.0/config.yaml
+  Using test file: cfg/cis-2.0/node.yaml
+All seven profile/config SHA256 entries match the hashes recorded with the baseline.
+The fallback 1.18 auto-detection warning does not select the explicitly pinned profile.
+The original baseline is valid; no argument correction or replacement baseline was required.
+Original *-before.txt report hashes were checked and preserved.
+
+RESULTS PER NODE
+tiko-security-lab-control-plane
+  Before: {"PASS": 63, "FAIL": 12, "WARN": 56, "INFO": 0}
+  After: {"PASS": 68, "FAIL": 7, "WARN": 56, "INFO": 0}
+  Changed controls: {"1.2.15": {"after": "PASS", "before": "FAIL"}, "1.3.2": {"after": "PASS", "before": "FAIL"}, "1.4.1": {"after": "PASS", "before": "FAIL"}, "4.1.1": {"after": "PASS", "before": "FAIL"}, "4.1.9": {"after": "PASS", "before": "FAIL"}}
+  Remaining FAIL: 1.1.12, 1.2.5, 1.2.16, 1.2.17, 1.2.18, 1.2.19, 1.2.30
+  Raw after report SHA256: a336450f9f4dcf4c3d2a345ae666506fc22024449bc38f829108a25d8bafec90
+tiko-security-lab-worker
+  Before: {"PASS": 17, "FAIL": 2, "WARN": 6, "INFO": 0}
+  After: {"PASS": 19, "FAIL": 0, "WARN": 6, "INFO": 0}
+  Changed controls: {"4.1.1": {"after": "PASS", "before": "FAIL"}, "4.1.9": {"after": "PASS", "before": "FAIL"}}
+  Remaining FAIL:
+  Raw after report SHA256: a97258ab41d6f2ac7e255a32a59bce4d9e6609532635d52c647920e5df3e7c98
+tiko-security-lab-worker2
+  Before: {"PASS": 17, "FAIL": 2, "WARN": 6, "INFO": 0}
+  After: {"PASS": 19, "FAIL": 0, "WARN": 6, "INFO": 0}
+  Changed controls: {"4.1.1": {"after": "PASS", "before": "FAIL"}, "4.1.9": {"after": "PASS", "before": "FAIL"}}
+  Remaining FAIL:
+  Raw after report SHA256: a97258ab41d6f2ac7e255a32a59bce4d9e6609532635d52c647920e5df3e7c98
+
+CHANGES AND RESTART PROOF
+Kubelet service drop-in and config modes remain 0600 root:root on all three nodes.
+They were already corrected during the previous permission-only stage; no kubelet restart.
+Only --profiling=false was added to each of the three Static Pod commands.
+Text patch validated by YAML semantic comparison; no other manifest field changed.
+kube-scheduler
+  Old running CRI container: da6a0afc70d7d29f1bf7f83f74f96032af18021e5b29effbd459de256e7ca2fe
+  New running CRI container: b93c8beab41c58dde482a54b6c450c57ee7ee7d73c68170e1457a791f47e9250
+  New process has --profiling=false; matching mirror Pod Ready; API /readyz healthy.
+kube-controller-manager
+  Old running CRI container: 76649f07b1e9e2b58e5406882e68df2f09dfa2ec4d0f835b0794e6ee0450e81f
+  New running CRI container: e462c40b441b75526c1b2845d290ef9959fa48a32f036fd820f4bd615f8c1348
+  New process has --profiling=false; matching mirror Pod Ready; API /readyz healthy.
+kube-apiserver
+  Old running CRI container: 62bfa59a1e7dc61628a9c304869cdcb39f03523759a9e4205c8834c1e55cbc1a
+  New running CRI container: 72389efb9323c03e5c9df64014f05124a83bf933c628d0f44273d6c43f722d7d
+  New process has --profiling=false; matching mirror Pod Ready; API /readyz healthy.
+Tiko snapshot equal before/after the hardening and before/after the post audit.
+Application Pod UIDs/restart counts, workload spec hashes and PVC identities/state unchanged.
+A transient API initialization refusal (403) was observed and resolved before proceeding.
+
+BACKUP AND ROLLBACK
+Protected backup outside Git: C:\Users\sayf\devsecops-private-backups\A5-4\20261211T170330Z
+Nine original files with modes/owners/checksums and exact Docker node identities.
+All backup file hashes verified after execution; ACL inheritance disabled, user/SYSTEM access.
+The current-run original kubelet modes were already 600 (previous stage changed them from 644).
+Independent rollback: harden-kind.ps1 -Mode Rollback -BackupDirectory <the protected directory>.
+Rollback uses Docker only, verifies identities/integrity/concurrent edits and atomically restores original bytes/modes.
+Seven offline tests passed, including simulated restoration with Kubernetes API calls forbidden.
+No live failure-injection recovery drill or live rollback was performed.
+
+FUNCTIONAL TESTS
+Three nodes Ready; seven application Pods Ready; bootstrap remains complete.
+Gateway, Queue, Appointment and legacy Profile Notification health UP.
+Two PVCs Bound and unchanged; two SealedSecrets Synced.
+/ | authenticated=False | HTTP=200 | expected=200 | PASS
+/api/establishments | authenticated=False | HTTP=401 | expected=401 | PASS
+/api/tickets/me | authenticated=False | HTTP=401 | expected=401 | PASS
+/api/appointments/me | authenticated=False | HTTP=401 | expected=401 | PASS
+/api/notifications | authenticated=False | HTTP=401 | expected=401 | PASS
+/api/establishments | authenticated=True | HTTP=200 | expected=200 | PASS
+/api/appointments/me | authenticated=True | HTTP=200 | expected=200 | PASS
+/api/notifications | authenticated=True | HTTP=200 | expected=200 | PASS
+OAuth client secret/token held in memory and sent via stdin; response bodies excluded from evidence.
+
+CLEANUP
+All three audit Jobs and their Pods were removed after saving raw reports and identities.
+Final query: security-audit contains zero Jobs/Pods; namespace retained.
+
+RESIDUAL FAIL CONTROLS
+1.2.16-1.2.19: API audit-log storage/retention not implemented in this limited lab scope.
+1.1.12: etcd root ownership retained; changing identity/ownership could prevent startup.
+1.2.5: kubelet CA trust requires serving-certificate analysis; no certificates modified.
+1.2.30: token extension behavior requires renewal/dependency analysis; retained.
+
+MANUAL REVIEW AND LIMITS
+68 WARN results preserved. RBAC A3-4 and Sealed Secrets A3-8 evidence reused in docs/kube-bench.md.
+Historical RBAC tests are scoped to Tiko and simulated human groups, not cluster-wide least privilege.
+Sealed Secrets Git ciphertext does not establish external storage or etcd encryption at rest.
+No human browser sign-in, business writes, deployment of the new merged architecture or prolonged load validation.
+AWS target node type remains unconfirmed; EKS adaptation is documentary only.
+AWS manages EKS control plane/etcd; customer responsibilities depend on EC2/MNG/Fargate/Auto Mode.
+No EKS operational script, AWS/Minikube/other-cluster calls, common Kustomize/application changes, push, merge or rebase.
+
+FILES
+security-lab/hardening/harden-kind.ps1
+security-lab/hardening/harden_kind.py
+security-lab/hardening/validate_kind.py
+security-lab/hardening/test_harden_kind.py
+docs/kube-bench.md
+evidence/kube-bench/hardening-result.json
+evidence/kube-bench/profile-selection-diagnostic.txt
+evidence/kube-bench/profile-selection-hashes.txt
+evidence/kube-bench/after-20261211170547/comparison.json
+evidence/kube-bench/after-20261211170547/functional-tests.json
+evidence/kube-bench/after-20261211170547/cleanup.json
