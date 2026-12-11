@@ -1,0 +1,124 @@
+A5-4 - FIRST HARDENING STAGE: KUBELET FILE PERMISSIONS
+Date: 2026-12-11
+Context: kind-tiko-security-lab
+Branch: axe5-sayf
+Source commit: a2c2cc4280bdae2beac0286c922a330b7ad6ef9f
+Scope: supplied hardening instructions, sections 5 and 6 only.
+No new CIS audit, profiling change or API-server audit-logging change was performed.
+
+PREFLIGHT
+All three expected lab nodes Ready; seven active Tiko Pods Ready.
+Files are existing regular files owned by UID 0 / GID 0 with mode 0644.
+Actual kubelet runtime UID is 0 on every node.
+Main systemd unit: /etc/systemd/system/kubelet.service
+Drop-ins: /etc/systemd/system/kubelet.service.d/10-kubeadm.conf and 11-kind.conf
+Runtime configuration: --config=/var/lib/kubelet/config.yaml
+
+APPLY ORDER AND VERIFIED RESULT
+1. tiko-security-lab-worker
+Completed UTC: 2026-12-11T16:08:28.943363+00:00
+Original Docker node container ID: ef9e308db30199445dd7854ad9b92009d863e9478c03997c4ba92b8071c71836
+/etc/systemd/system/kubelet.service.d/10-kubeadm.conf
+  Before: 644 root:root
+  After: 600 root:root
+  Before and after SHA256: ba4f82b8246e064de59fa5c575ae496553dcbff47843467b7d4abfa48fe8e1b2
+/var/lib/kubelet/config.yaml
+  Before: 644 root:root
+  After: 600 root:root
+  Before and after SHA256: 27eb2877fc8a1c37ad66bea150fa643e451cdb223d7ecb0fcdee01f58328f77b
+Kubelet active/running before and after.
+MainPID unchanged: 203
+ExecMainStartTimestamp unchanged: Fri 2026-12-11 14:56:10 UTC
+NRestarts unchanged: 1
+All 3 nodes Ready and all 7 active Tiko Pods Ready after this individual node.
+Application Pod UIDs/restart counts, workload spec hashes and PVC UIDs/Bound state match original reference.
+Both SealedSecrets remain Synced.
+Current kubectl context unchanged: kind-pfs-scrum30
+
+2. tiko-security-lab-worker2
+Completed UTC: 2026-12-11T16:08:46.258470+00:00
+Original Docker node container ID: e7809cfef7667811817da2a057cadb98ffad6ec6844943c1f3c9831219f16d63
+/etc/systemd/system/kubelet.service.d/10-kubeadm.conf
+  Before: 644 root:root
+  After: 600 root:root
+  Before and after SHA256: ba4f82b8246e064de59fa5c575ae496553dcbff47843467b7d4abfa48fe8e1b2
+/var/lib/kubelet/config.yaml
+  Before: 644 root:root
+  After: 600 root:root
+  Before and after SHA256: 27eb2877fc8a1c37ad66bea150fa643e451cdb223d7ecb0fcdee01f58328f77b
+Kubelet active/running before and after.
+MainPID unchanged: 203
+ExecMainStartTimestamp unchanged: Fri 2026-12-11 14:56:10 UTC
+NRestarts unchanged: 1
+All 3 nodes Ready and all 7 active Tiko Pods Ready after this individual node.
+Application Pod UIDs/restart counts, workload spec hashes and PVC UIDs/Bound state match original reference.
+Both SealedSecrets remain Synced.
+Current kubectl context unchanged: kind-pfs-scrum30
+
+3. tiko-security-lab-control-plane
+Completed UTC: 2026-12-11T16:08:52.369159+00:00
+Original Docker node container ID: a16b1a3a5fda6371620834f62f21caf1772e7beaa1c01d9638e8820fc3a2c1a9
+/etc/systemd/system/kubelet.service.d/10-kubeadm.conf
+  Before: 644 root:root
+  After: 600 root:root
+  Before and after SHA256: ba4f82b8246e064de59fa5c575ae496553dcbff47843467b7d4abfa48fe8e1b2
+/var/lib/kubelet/config.yaml
+  Before: 644 root:root
+  After: 600 root:root
+  Before and after SHA256: 27eb2877fc8a1c37ad66bea150fa643e451cdb223d7ecb0fcdee01f58328f77b
+Kubelet active/running before and after.
+MainPID unchanged: 200
+ExecMainStartTimestamp unchanged: Fri 2026-12-11 14:56:10 UTC
+NRestarts unchanged: 1
+All 3 nodes Ready and all 7 active Tiko Pods Ready after this individual node.
+Application Pod UIDs/restart counts, workload spec hashes and PVC UIDs/Bound state match original reference.
+Both SealedSecrets remain Synced.
+Current kubectl context unchanged: kind-pfs-scrum30
+
+COMMANDS USED, PER NODE
+docker exec <verified-node> chmod 600 /etc/systemd/system/kubelet.service.d/10-kubeadm.conf
+docker exec <verified-node> chmod 600 /var/lib/kubelet/config.yaml
+Validation: stat, sha256sum, systemctl show, actual kubelet UID/process arguments, explicit-context kubectl snapshots.
+
+POST-CHANGE APPLICATION HEALTH
+frontendHttp: exit 0; HTTP fetch successful
+gatewayHealth: exit 0; {"groups":["liveness","readiness"],"status":"UP"}
+queue-serviceHealth: exit 0; {"groups":["liveness","readiness"],"status":"UP"}
+appointment-serviceHealth: exit 0; {"groups":["liveness","readiness"],"status":"UP"}
+profile-notification-serviceHealth: exit 0; {"groups":["liveness","readiness"],"status":"UP"}
+
+PRESERVED STATE
+Six file modes changed; no file contents or owners changed.
+No systemctl daemon-reload or restart was issued; running kubelet identities are unchanged.
+The main kubelet.service, 11-kind.conf and parent-directory modes were not changed.
+No application template, Secret, RBAC or volume mutation.
+The three raw before-CIS report hashes still match the original audit summary.
+No new CIS PASS/FAIL totals are claimed for this stage.
+
+ROLLBACK AND REPRODUCTION
+Original modes, hashes and node identities were recorded before changing the first node.
+The original file modes in this run were 0644 on all six files.
+Local rollback: security-lab/kube-bench/rollback-kubelet-permissions.ps1
+The rollback checks Docker node container identities before restoring the recorded modes.
+No rollback was needed or executed.
+Local sequential helper: security-lab/kube-bench/kubelet-permissions.py
+For a recreated cluster, verify runtime identity, actual paths, ownership and modes again before applying.
+These are runtime kind-node file-mode changes; no cluster-provisioning automation was changed.
+
+LOCAL EVIDENCE (ignored by Git)
+evidence/kube-bench/permissions-preflight-2026-12-11.json
+evidence/kube-bench/permissions-before.txt
+evidence/kube-bench/permissions-after.txt
+evidence/kube-bench/kubelet-permissions-2026-12-11-original.json
+evidence/kube-bench/kubelet-permissions-2026-12-11-tiko-security-lab-worker.json
+evidence/kube-bench/kubelet-permissions-2026-12-11-tiko-security-lab-worker2.json
+evidence/kube-bench/kubelet-permissions-2026-12-11-tiko-security-lab-control-plane.json
+evidence/kube-bench/kubelet-permissions-2026-12-11-health.json
+
+REFERENCE
+CIS controls 4.1.1 and 4.1.9 in the pinned kube-bench v0.17.0 cis-2.0 profile:
+https://github.com/aquasecurity/kube-bench/blob/v0.17.0/cfg/cis-2.0/node.yaml
+
+NEXT SCOPE
+Profiling and API-server audit logging are not part of this permission-only stage.
+A later CIS audit with the same immutable image/profile will measure the updated totals.

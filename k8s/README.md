@@ -125,6 +125,10 @@ browser cannot resolve that host.
 
 ## Operational notes
 
+- The initial CIS node audit for `kind-tiko-security-lab` completed on 2026-12-11.
+  See [A5-4 results, scope and remaining hardening work](../docs/kube-bench.md).
+  Temporary audit Jobs are separate from this application Kustomize bundle.
+
 - This Kustomize bundle includes eight dedicated workload ServiceAccounts (seven
   referenced by current templates; one retained for the legacy lab deployment), disabled
   automatic API token mounting, and viewer/developer Roles bound to the human groups
