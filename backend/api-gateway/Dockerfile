@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 # Build context: ./backend (the service needs the shared tiko-context library next to it).
 # ---- build ----
-FROM maven:3.9-eclipse-temurin-26 AS build
+FROM maven:3.10.0-eclipse-temurin-27 AS build
 WORKDIR /src
 COPY tiko-context/pom.xml tiko-context/pom.xml
 COPY api-gateway/pom.xml api-gateway/pom.xml
