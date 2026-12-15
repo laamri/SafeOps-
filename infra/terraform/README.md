@@ -11,12 +11,21 @@ Created for jury sessions and destroyed afterwards to control cost.
 
 ## Layout
 Each folder is one Terraform root. See its README for scope and linked Jira tickets.
-Order of creation: bootstrap (budget alerts first, then the state bucket), network, platform, data,
-edge, security, wazuh. Everything but bootstrap is destroyed after each session.
-`session.sh up` and `session.sh down` create and destroy network, platform and data in the right order, and
-`session.sh check` lists what is billed: see `docs/couts.md`. A new root must be added to its `roots` list and to `up`.
+Order of creation: bootstrap (budget alerts first, then the state bucket), persistent secrets,
+network, platform, gitops, data, edge, security, wazuh. **Bootstrap and secrets survive sessions.**
+See [CLOUD-US4](secrets/README.md) before applying or destroying an existing environment:
+older data states must hand off their KMS key and secret containers without deletion.
+`session.sh up` and `session.sh down` create and destroy network, platform, GitOps and data in the right order, and
+`session.sh check` lists temporary leftovers and reports retained secret containers separately:
+see `docs/couts.md`. Only temporary roots may be added to its `roots` list and to `up`.
 The other roots share the backend settings in `backend.hcl` (git-ignored), written from the
 bootstrap outputs: `terraform init -backend-config=../backend.hcl` (see `backend.hcl.example`).
+
+[CLOUD-US4 team deployment](../../docs/cloud-us4-deploy.md) describes reuse of the
+existing persistent resources and the automatic ESO/CRD/store/DB/ExternalSecret
+sequence in `session.sh up`. It checks operator-secret initialization before
+infrastructure applies and refuses a competing Sealed Secrets target. Raw root
+applies do not substitute for the post-CRD/setup orchestration.
 
 ## Account
 The Tiko project account uses the new AWS experience on the Free Plan: its Region is assigned by

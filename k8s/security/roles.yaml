@@ -1,0 +1,33 @@
+# A3-4: Human access permissions, scoped to namespace tiko.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tiko-viewer
+  namespace: tiko
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "services", "events", "persistentvolumeclaims"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: ["apps"]
+    resources: ["deployments", "replicasets", "statefulsets"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["batch"]
+    resources: ["jobs"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["ingresses", "networkpolicies"]
+    verbs: ["get", "list", "watch"]
+---
+# Developers also receive tiko-viewer through the shared viewer binding.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: tiko-developer
+  namespace: tiko
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["delete"]

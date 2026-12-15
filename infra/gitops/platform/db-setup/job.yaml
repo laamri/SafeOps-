@@ -63,6 +63,9 @@ spec:
             - name: DATABASES
               value: platform:platform:platform queue:tiko:tiko appointments:appointments:appointments keycloak:keycloak:keycloak
           volumeMounts: &mounts
+            - name: rds-ca
+              mountPath: /etc/tiko/rds
+              readOnly: true
             - name: scripts
               mountPath: /scripts
               readOnly: true
@@ -86,11 +89,16 @@ spec:
           command: ["bash", "/scripts/create-databases.sh"]
           env:
             - name: PGSSLMODE
-              value: require
+              value: verify-full
+            - name: PGSSLROOTCERT
+              value: /etc/tiko/rds/eu-north-1-bundle.pem
           volumeMounts: *mounts
           securityContext: *locked
           resources: *resources
       volumes:
+        - name: rds-ca
+          configMap:
+            name: rds-ca
         - name: scripts
           configMap:
             name: db-setup-scripts

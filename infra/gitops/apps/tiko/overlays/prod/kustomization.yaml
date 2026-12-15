@@ -3,6 +3,9 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 namespace: tiko
 
+components:
+  - ../../../../platform/rds-ca
+
 resources:
   - ../../base
   - external-secret.yaml
@@ -10,6 +13,10 @@ resources:
   - network-policies-aws.yaml
 
 patches:
+  - path: rds-tls.yaml
+    target:
+      kind: Deployment
+      name: (queue-service|appointment-service|organization-service|keycloak)
   - path: configmap-prod.yaml
     target:
       version: v1

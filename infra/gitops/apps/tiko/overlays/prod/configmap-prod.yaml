@@ -1,8 +1,9 @@
-$patch: replace
+# Merge production values into the named ConfigMap without replacing the resource identity.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: tiko-config
+  namespace: tiko
 data:
   # Public application addresses
   TIKO_PORTAL_HOST: "tiko.example.com"
@@ -26,10 +27,10 @@ data:
   KEYCLOAK_DB_NAME: "keycloak"
 
   # Replace RDS_ENDPOINT with the actual RDS endpoint
-  QUEUE_JDBC_URL: "jdbc:postgresql://RDS_ENDPOINT:5432/tiko?sslmode=require"
-  APPOINTMENTS_JDBC_URL: "jdbc:postgresql://RDS_ENDPOINT:5432/appointments?sslmode=require"
-  PLATFORM_JDBC_URL: "jdbc:postgresql://RDS_ENDPOINT:5432/platform?sslmode=require"
-  KEYCLOAK_JDBC_URL: "jdbc:postgresql://RDS_ENDPOINT:5432/keycloak?sslmode=require"
+  QUEUE_JDBC_URL: "jdbc:postgresql://RDS_ENDPOINT:5432/tiko?sslmode=verify-full&sslrootcert=/etc/tiko/rds/eu-north-1-bundle.pem"
+  APPOINTMENTS_JDBC_URL: "jdbc:postgresql://RDS_ENDPOINT:5432/appointments?sslmode=verify-full&sslrootcert=/etc/tiko/rds/eu-north-1-bundle.pem"
+  PLATFORM_JDBC_URL: "jdbc:postgresql://RDS_ENDPOINT:5432/platform?sslmode=verify-full&sslrootcert=/etc/tiko/rds/eu-north-1-bundle.pem"
+  KEYCLOAK_JDBC_URL: "jdbc:postgresql://RDS_ENDPOINT:5432/keycloak?sslmode=verify-full&sslrootcert=/etc/tiko/rds/eu-north-1-bundle.pem"
 
   # Amazon MQ - RabbitMQ
   # Host only, without protocol or port

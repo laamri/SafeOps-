@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: queue-service
+spec:
+  template:
+    spec:
+      containers:
+      - name: queue-service
+        env:
+        - name: SPRING_RABBITMQ_SSL_ENABLED
+          value: 'false'
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: appointment-service
+spec:
+  template:
+    spec:
+      containers:
+      - name: appointment-service
+        env:
+        - name: SPRING_RABBITMQ_SSL_ENABLED
+          value: 'false'
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: notification-service
+spec:
+  template:
+    spec:
+      containers:
+      - name: notification-service
+        env:
+        - name: SPRING_RABBITMQ_SSL_ENABLED
+          value: 'false'
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: organization-service
+spec:
+  template:
+    spec:
+      containers:
+      - name: organization-service
+        env:
+        - name: PLATFORM_EMAIL_SIMULATED
+          value: 'true'

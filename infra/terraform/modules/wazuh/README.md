@@ -114,6 +114,8 @@ Requires the Session Manager plugin for the AWS CLI and the `ssm:StartSession` p
   the network and EKS roots.
 - No password rotation (checkov CKV2_AWS_57 skipped with that reason): rotating needs `wazuh-passwords-tool` on the
   instance, then `PutSecretValue`.
+- Outbound HTTPS of the instance goes to `0.0.0.0/0` by default (`https_egress_cidr_blocks`): Trivy `AVD-AWS-0104`
+  is accepted in `.trivyignore.yaml` at the root with that reason. Narrowing it needs VPC endpoints plus a proxy.
 - No backup of the indexer data (EBS snapshots or the indexer snapshot API).
 - No TLS certificate from a real CA for the dashboard (installer self-signed certificates; access is local only).
 - Falco events are not forwarded to Wazuh (Falcosidekick has a Wazuh-compatible output; possible follow-up).

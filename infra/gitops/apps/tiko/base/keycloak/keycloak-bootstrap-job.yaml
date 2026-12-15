@@ -8,6 +8,7 @@ metadata:
   name: keycloak-bootstrap
 spec:
   backoffLimit: 3
+  activeDeadlineSeconds: 600
   template:
     metadata:
       labels:
@@ -58,12 +59,6 @@ spec:
               valueFrom: {secretKeyRef: {name: tiko-secrets, key: TIKO_SMTP_USER}}
             - name: TIKO_SMTP_PASSWORD
               valueFrom: {secretKeyRef: {name: tiko-secrets, key: TIKO_SMTP_PASSWORD}}
-            # the script also writes the secrets it read back to files, as for compose:
-            # here they stay in this pod's memory and disappear with it
-            - name: OUT_DIR
-              value: /tmp/gateway
-            - name: PLATFORM_OUT_DIR
-              value: /tmp/platform
           volumeMounts:
             - name: scripts
               mountPath: /scripts

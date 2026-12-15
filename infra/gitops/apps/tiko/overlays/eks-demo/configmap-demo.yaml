@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: tiko-config}
+data:
+  PLATFORM_PAYMENTS_PROVIDER: fake
+  RABBITMQ_HOST: rabbitmq
+  RABBITMQ_PORT: "5672"
+  TIKO_SMTP_HOST: ""
+  TIKO_SMTP_AUTH: "false"
+  TIKO_SMTP_STARTTLS: "false"
+  TIKO_MAIL_FROM: ""

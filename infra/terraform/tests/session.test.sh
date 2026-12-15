@@ -61,6 +61,15 @@ STUB
 cat >"$tmp/bin/kubectl" <<'STUB'
 #!/usr/bin/env bash
 if [ -n "${FAIL_KUBECTL:-}" ] && [[ "$*" == $FAIL_KUBECTL ]]; then echo "simulated kubectl error" >&2; exit 1; fi
+# This fixture exercises session cleanup, not ESO installation (covered by Terraform/render tests).
+if [[ "$*" == "apply --server-side -k ../gitops/platform/external-secrets" ]] ||
+   [[ "$*" == "wait --for=condition=Ready clustersecretstore/aws-secrets-manager --timeout=2m" ]] ||
+   [[ "$*" == "wait --for=condition=Established crd/clustersecretstores.external-secrets.io"* ]] ||
+   [[ "$*" == "get crd sealedsecrets.bitnami.com"* ]] ||
+   [[ "$*" == "-n tiko get secret tiko-secrets"* ]] ||
+   [[ "$*" == "apply -f ../gitops/apps/tiko/base/namespace.yaml" ]] ||
+   [[ "$*" == "-n tiko apply --server-side -f ../gitops/apps/tiko/overlays/prod/external-secret.yaml" ]] ||
+   [[ "$*" == "-n tiko wait --for=condition=Ready externalsecret/tiko-secrets"* ]]; then exit 0; fi
 exec "$REAL_KUBECTL" "$@"
 STUB
 cat >"$tmp/bin/terraform" <<'STUB'
@@ -86,6 +95,7 @@ case "$action $root" in
   "destroy platform")
     aws eks delete-cluster --name tiko >/dev/null
     aws logs create-log-group --log-group-name /aws/eks/tiko/cluster ;; # late logs of EKS
+  "apply gitops") touch "$state" ;;
   "apply data")
     [ -f "$state" ] || aws rds create-db-instance --db-instance-identifier tiko --engine postgres \
       --db-instance-class db.t4g.micro --allocated-storage 20 --master-username a --master-user-password 12345678 >"$state" ;;
@@ -102,8 +112,11 @@ K3S_CONFIG=$(native "$K3S_CONFIG")
 export K3S_CONFIG PATH="$tmp/bin:$PATH"
 
 # ---- copy of the repository layout, with a short setup job (the real one has its own test)
-mkdir -p "$tmp/terraform/platform" "$tmp/gitops/platform/db-setup"
+mkdir -p "$tmp/terraform/"{platform,data,network,gitops,secrets} "$tmp/gitops/platform/db-setup"
 cp "$source/session.sh" "$tmp/terraform/"
+cp "$source/check-persistent-ownership.py" "$tmp/terraform/"
+cp "$source/data/main.tf" "$tmp/terraform/data/"
+cp "$source/secrets/main.tf" "$source/secrets/versions.tf" "$tmp/terraform/secrets/"
 cat >"$tmp/gitops/platform/db-setup/kustomization.yaml" <<'YAML'
 resources: [job.yaml]
 YAML
@@ -145,12 +158,21 @@ check "other AWS account refused" "1 0" "$code $(wc -l <"$tmp/calls" | tr -d ' '
 backend 123456789012
 run check
 check "check passes on an empty account" 0 "$code"
+aws secretsmanager create-secret --name tiko/production/application \
+  --tags Key=project,Value=tiko Key=lifecycle,Value=persistent >/dev/null
+# Synthetic fixture content, never real application credentials.
+aws secretsmanager put-secret-value --secret-id tiko/production/application --secret-string fixture-only >/dev/null
+aws secretsmanager create-secret --name tiko/production/ses --secret-string fixture-only \
+  --tags Key=project,Value=tiko Key=lifecycle,Value=persistent >/dev/null
+run check
+check "persistent secret is reported but is not a temporary leftover" 0 "$code"
+contains "persistent cost remains visible" "KEPT    persistent secrets (still billed): tiko/production/application" "$tmp/out"
 
 echo "---- up"
 run up --yes
 check "up succeeds" 0 "$code"
-check "everything is downloaded first" "init init init apply apply apply" "$(awk '{printf "%s%s", sep, $1; sep=" "}' "$tmp/calls")"
-check "creation order" "network platform data" "$(calls apply)"
+check "everything is downloaded first" "init init init init init apply apply apply apply" "$(awk '{printf "%s%s", sep, $1; sep=" "}' "$tmp/calls")"
+check "creation order" "network platform gitops data" "$(calls apply)"
 contains "data receives the cluster" "-var eks_cluster_name=tiko -var eks_node_security_group_id=sg-nodes" "$tmp/calls"
 check "setup job done" 1 "$(k -n db-setup get job db-setup -o jsonpath='{.status.succeeded}')"
 run up --yes
@@ -221,11 +243,12 @@ FAIL_KUBECTL="delete ingress*" run down --yes
 check "cleanup error: nothing is destroyed" "1 " "$code $(calls destroy)"
 contains "cleanup error: the cost is recalled" "still billed" "$tmp/out"
 FAIL_TERRAFORM="destroy platform" run down --yes
-check "destroy error: the network is kept" "1 data platform" "$code $(calls destroy)"
+check "destroy error: the network is kept" "1 data gitops platform" "$code $(calls destroy)"
 check "nothing left in the cluster before the first destroy" "" "$(cat "$tmp/left-in-cluster")"
 run down --yes
 check "down finishes the work" "0 platform network" "$code $(calls destroy)"
-contains "down ends with the check" "Nothing is billed by the hour any more" "$tmp/out"
+contains "down ends with the check" "No temporary resources remain" "$tmp/out"
+contains "persistent secret survived down" "tiko/production/application" "$tmp/out"
 contains "late EKS logs deleted" "ok      EKS logs" "$tmp/out"
 run down --yes
 check "down can be run again" "0 " "$code $(calls destroy)"

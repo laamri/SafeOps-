@@ -51,3 +51,6 @@ wazuh-agent pod (node IP, node SG) ─ TCP 1515 enrollment (password) ─► int
 | Kyverno exception: hostPath `/etc`, `/usr/bin`, `/usr/sbin`, `/var/log` (read-only), `/var/lib/wazuh-agent/client.keys` (read-write), `runAsUser: 0` | node file integrity, agent key kept across restarts |
 | Image `docker.io/wazuh/wazuh-agent` | if Kyverno only accepts signed images, add an exception |
 | External Secrets read access to `tiko-wazuh/agent-enrollment` only | the admin secret `tiko-wazuh/credentials` must stay out of the cluster |
+
+The three Trivy checks these needs trigger (`AVD-KSV-0014` read-only root filesystem, `AVD-KSV-0118` security
+context, `AVD-KSV-0121` hostPath) are accepted for this DaemonSet only, in `.trivyignore.yaml` at the root.

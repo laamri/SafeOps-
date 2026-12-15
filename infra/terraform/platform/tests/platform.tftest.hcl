@@ -17,6 +17,17 @@ override_data {
   values = { outputs = { vpc_id = "vpc-1", private_subnet_ids = ["subnet-1", "subnet-2"] } }
 }
 
+override_data {
+  target = data.terraform_remote_state.secrets
+  values = { outputs = {
+    kms_key_arn = "arn:aws:kms:eu-north-1:111122223333:key/11111111-2222-3333-4444-555555555555"
+    eso_secret_arns = [
+      "arn:aws:secretsmanager:eu-north-1:111122223333:secret:tiko/db/platform-123456",
+      "arn:aws:secretsmanager:eu-north-1:111122223333:secret:tiko/production/application-123456"
+    ]
+  } }
+}
+
 variables {
   api_allowed_cidrs = ["203.0.113.10/32"]
 }
@@ -55,4 +66,31 @@ run "node_count_is_limited" {
   command = plan
   variables { node_count = 10 }
   expect_failures = [var.node_count]
+}
+
+run "eso_can_only_read_the_persistent_allowlist" {
+  command = plan
+  assert {
+    condition = (
+      toset(jsondecode(aws_iam_role_policy.external_secrets.policy).Statement[0].Action) == toset(["secretsmanager:GetSecretValue", "secretsmanager:DescribeSecret"]) &&
+      toset(jsondecode(aws_iam_role_policy.external_secrets.policy).Statement[0].Resource) == toset(data.terraform_remote_state.secrets.outputs.eso_secret_arns)
+    )
+    error_message = "ESO must not write secrets, list the account or read outside its exact allowlist."
+  }
+  assert {
+    condition = (
+      jsondecode(aws_iam_role_policy.external_secrets.policy).Statement[1].Action == ["kms:Decrypt"] &&
+      jsondecode(aws_iam_role_policy.external_secrets.policy).Statement[1].Condition.StringEquals["kms:ViaService"] == "secretsmanager.eu-north-1.amazonaws.com" &&
+      toset(jsondecode(aws_iam_role_policy.external_secrets.policy).Statement[1].Condition.StringEquals["kms:EncryptionContext:SecretARN"]) == toset(data.terraform_remote_state.secrets.outputs.eso_secret_arns)
+    )
+    error_message = "Decrypt must be restricted to the persistent secrets through Secrets Manager."
+  }
+  assert {
+    condition = (
+      jsondecode(aws_iam_role.external_secrets.assume_role_policy).Statement[0].Condition.StringEquals["aws:RequestTag/kubernetes-namespace"] == "external-secrets" &&
+      jsondecode(aws_iam_role.external_secrets.assume_role_policy).Statement[0].Condition.StringEquals["aws:RequestTag/kubernetes-service-account"] == "external-secrets" &&
+      aws_eks_pod_identity_association.external_secrets.namespace == "external-secrets"
+    )
+    error_message = "Only the ESO controller service account may assume its role."
+  }
 }

@@ -2,7 +2,12 @@
 
 Livrable de A2-9 (CYBER-590), story CLOUD-US2 (CYBER-624).
 
-L'environnement est créé pour une session, puis détruit. Seul `bootstrap` reste.
+L'environnement est créé pour une session, puis détruit. Avec CLOUD-US4,
+`bootstrap` **et le state indépendant `secrets`** restent. Le second conserve la
+clé KMS applicative et six conteneurs Secrets Manager, qui restent facturés.
+Voir le [mode opératoire et la migration](../infra/terraform/secrets/README.md).
+Les chiffres ci-dessous sont les estimations historiques du 12 décembre, avant
+ce changement de rétention ; ils ne représentent pas le coût actuel complet.
 
 ## Coût d'une session
 
@@ -45,6 +50,8 @@ Pas encore créés, à ajouter plus tard :
 ## Avant la première session
 
 1. `bootstrap` est appliqué et `infra/terraform/backend.hcl` existe.
+   Le state `secrets` est aussi provisionné/migré séparément ; `session.sh up`
+   le lit mais ne le crée pas, et `down` ne le détruit jamais.
 2. `infra/terraform/platform/terraform.tfvars` contient l'adresse IP publique de la personne qui lance la session
    (voir [acces-eks.md](acces-eks.md)).
 3. Terraform, AWS CLI et `kubectl` sont installés, et la session AWS est ouverte : `aws login --profile tiko`.

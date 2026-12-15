@@ -1,0 +1,105 @@
+﻿A3-8 - INITIAL SEALED SECRETS PROOF OF CONCEPT
+Captured UTC: 2026-12-09T15:03:59.7388086Z
+Context: kind-tiko-security-lab; application namespace: tiko
+Source before documentation: 592b34163bb146a23027735ef8ff58b30cfa0b03
+Status: supplied sections 3, 4 and 5 complete; A3-8 overall remains in progress.
+Scope: install controller, export public certificate, encrypt/apply an independent fictitious demo, and verify automatic decryption. Demo recreation, real credential migration, private-key backup, Kustomize/GitOps integration and EKS are subsequent work.
+
+CONTROLLER INSTALLATION
+Official Helm repository: https://bitnami.github.io/sealed-secrets
+Official chart archive: https://github.com/bitnami/sealed-secrets/releases/download/helm-v2.22.0/sealed-secrets-2.22.0.tgz
+Chart: 2.22.0; controller: 0.41.2; kubeseal: 0.41.2; Helm: v4.3.2; Kubernetes nodes: v1.35.8.
+Archive SHA256 matched repository index: 1ed23bb224652aa6c8477979d4bddccd207205b27b12b120f62f360890c80606
+helm lint: 1 chart linted; 0 failed. Rendered controller resources: 9. No application namespace resources or plaintext Secrets in that render.
+helm install sealed-secrets .\security-lab\sealed-secrets\sealed-secrets-2.22.0.tgz --kube-context kind-tiko-security-lab --namespace kube-system --version 2.22.0 --values .\security-lab\sealed-secrets\controller-values.yaml --wait --timeout 5m
+{"name":"sealed-secrets","namespace":"kube-system","revision":"1","updated":"2026-12-09 14:55:57.5422822 +0000 UTC","status":"deployed","chart":"sealed-secrets-2.22.0","app_version":"0.41.2"}
+Deployment: sealed-secrets-controller; namespace: kube-system; available=1; image=docker.io/bitnami/sealed-secrets-controller:0.41.2
+Controller Pod: sealed-secrets-controller-5b5cd5d85-lmd2x; phase=Running; ready=True; restarts=0; imageID=docker.io/bitnami/sealed-secrets-controller@sha256:e63ec6ec2b12a471bf781081bd370a93ca7b7b3999e5b9243341379aeb801d0b
+CRD sealedsecrets.bitnami.com is installed. The controller owns its required API permissions; no cluster-admin binding was added.
+Controller ClusterRoleBinding: secrets-unsealer -> ServiceAccount kube-system/sealed-secrets-controller only. Default system:authenticated service-proxy binding disabled; existing lab administrator used for kubeseal access.
+Values used:
+fullnameOverride: sealed-secrets-controller
+rbac:
+  serviceProxier:
+    create: false
+    bind: false
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 500m
+    memory: 256Mi
+Network recovery: old repository URL timed out. Canonical repo addition succeeded; a subsequent refresh timed out, so the newly cached official index was used. Initial image pull failed on Docker Desktop CloudFront DNS; Kubernetes retried successfully without image override, DNS modification or pod restart.
+
+PUBLIC CERTIFICATE
+kubeseal --context kind-tiko-security-lab --controller-name sealed-secrets-controller --controller-namespace kube-system --fetch-cert
+{
+    "Subject":  "",
+    "Issuer":  "",
+    "NotBeforeUtc":  "2026-12-09T14:56:53.0000000Z",
+    "NotAfterUtc":  "2036-12-06T14:56:53.0000000Z",
+    "CertificateSha256":  "F31CE0B804CB52D1DB0703C565596045CA297485D88361FBDEE2F785415F4A55",
+    "PublicKeyAlgorithm":  "RSA",
+    "PublicKeyBits":  4096,
+    "HasPrivateKey":  false,
+    "FetchedFromContext":  "kind-tiko-security-lab",
+    "Controller":  "kube-system/sealed-secrets-controller"
+}
+Only the public certificate was exported. The sealing private key remains in a TLS Secret in kube-system; no private key payload was read or exported by this task.
+
+DEMO VERIFICATION
+Secret input generated only in memory with kubectl create secret generic sealed-demo --namespace tiko --dry-run=client -o json; two fictitious fields. Encryption used kubeseal --cert .\security-lab\sealed-secrets\kind-public-cert.pem --scope strict --format yaml.
+kubectl --context kind-tiko-security-lab apply -f .\security-lab\sealed-secrets\sealed-demo.yaml
+kubectl --context kind-tiko-security-lab wait --for=condition=Synced sealedsecret/sealed-demo -n tiko --timeout=60s -> condition met
+{
+    "Context":  "kind-tiko-security-lab",
+    "Namespace":  "tiko",
+    "Name":  "sealed-demo",
+    "Scope":  "strict",
+    "Synced":  true,
+    "GeneratedSecretType":  "Opaque",
+    "GeneratedKeyCount":  2,
+    "UsernameMatches":  true,
+    "PasswordMatches":  true,
+    "OwnerReferenceMatches":  true,
+    "SealedSecretUid":  "9f05a69a-cdfe-494c-bd4f-05078eb441ba",
+    "SecretUid":  "317e1709-dce3-41d8-87c2-967fef3182f1",
+    "PlaintextWrittenToDisk":  false,
+    "EncryptedManifestSha256":  "5C8DBA5A283B4F06FD36A5FFBFFC070FD3B1EC4F256CD4FBD5FB9B78FDCDEBCE"
+}
+Both decoded fictitious values matched in memory. Their values are omitted here. The generated Secret ownerReference matches the actual SealedSecret UID. No unencrypted Secret input was saved or applied.
+kubeseal --validate cases (metadata-only changes in memory; altered copies were not applied):
+original | actual-exit=0 | expected-exit=0 | pass=True
+changed-name | actual-exit=1 | expected-exit=1 | pass=True
+changed-namespace | actual-exit=1 | expected-exit=1 | pass=True
+
+APPLICATION PRESERVATION
+tiko-secrets metadata before and after was identical:
+NAME           UID                                    RESOURCEVERSION
+tiko-secrets   54191bac-4e44-439b-8534-bab2d062124c   56161
+tiko-secrets remains Opaque with 15 entries. Its values were not read, migrated or changed in this task.
+api-gateway-58f494f4ff-ts465 | phase=Running | before-restarts=7 | after-restarts=7 | pass=True
+appointment-service-7498d4dcdc-mmrs5 | phase=Running | before-restarts=52 | after-restarts=52 | pass=True
+frontend-7d968d97b8-j7v8w | phase=Running | before-restarts=7 | after-restarts=7 | pass=True
+keycloak-6dfdc45fcd-5wgmb | phase=Running | before-restarts=3 | after-restarts=3 | pass=True
+keycloak-bootstrap-7cw96 | phase=Succeeded | before-restarts=0 | after-restarts=0 | pass=True
+postgres-0 | phase=Running | before-restarts=1 | after-restarts=1 | pass=True
+profile-notification-service-574fb98b4-lcjfb | phase=Running | before-restarts=52 | after-restarts=52 | pass=True
+queue-service-7574bbbbcc-kv24w | phase=Running | before-restarts=52 | after-restarts=52 | pass=True
+Application ServiceAccount checks, including system:authenticated, system:serviceaccounts and system:serviceaccounts:tiko groups:
+sa-api-gateway | auth can-i list secrets -n tiko | result=no | exit=1 | pass=True
+sa-queue-service | auth can-i list secrets -n tiko | result=no | exit=1 | pass=True
+sa-appointment-service | auth can-i list secrets -n tiko | result=no | exit=1 | pass=True
+sa-profile-notification | auth can-i list secrets -n tiko | result=no | exit=1 | pass=True
+sa-frontend | auth can-i list secrets -n tiko | result=no | exit=1 | pass=True
+sa-postgres | auth can-i list secrets -n tiko | result=no | exit=1 | pass=True
+sa-keycloak | auth can-i list secrets -n tiko | result=no | exit=1 | pass=True
+sa-keycloak-bootstrap | auth can-i list secrets -n tiko | result=no | exit=1 | pass=True
+No Minikube, pfs-scrum30 or EKS changes. kubectl current context was not switched; every cluster mutation explicitly selected kind-tiko-security-lab. No application image rebuild or rollout, no demo deletion/recreation test, no private-key backup, no Git push or PR.
+
+NEXT ACCEPTANCE STEPS
+1. Delete only the generated demo Secret and verify controller recreation and unchanged fictitious values.
+2. Back up and verify recovery of private sealing keys outside Git before real credential migration.
+3. Migrate the 15 existing application values without changing them; integrate encrypted desired state and final secret audit into the agreed GitOps layout.
+Official documentation: https://github.com/bitnami/sealed-secrets#helm-chart and https://github.com/bitnami/sealed-secrets#scopes

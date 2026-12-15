@@ -20,7 +20,7 @@ public final class Handles {
     public static String suggest(String name) {
         if (name == null) return null;
         String ascii = Normalizer.normalize(name, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
-        String slug = ascii.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("^-+|-+$", "");
+        String slug = ascii.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]+", "-").replaceAll("(?:^-+)|(?:-+$)", "");
         if (slug.length() > 30) slug = slug.substring(0, 30).replaceAll("-+$", "");
         return isValid(slug) ? slug : null;
     }

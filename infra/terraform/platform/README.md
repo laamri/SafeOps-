@@ -23,6 +23,20 @@ Status: written, not applied yet. Needs the network root.
 - IRSA: off by default (`enable_irsa`). It needs an OIDC provider, and the account shows no "Identity providers"
   page. Pods get their AWS role through EKS Pod Identity: the EBS driver here, the setup job in the data root.
 
+## Scan exceptions
+
+`trivy fs --scanners misconfig` (job `trivy-fs` of the CI) also scans the EKS registry module it
+downloads. Two CRITICAL findings of that module are accepted in `.trivyignore.yaml`, each with its
+reason and a review date of 2027-06-30:
+
+- `AVD-AWS-0040`, public access to the Kubernetes API: wanted here, and limited to
+  `api_allowed_cidrs` (the variable refuses an empty list and any block larger than /16).
+- `AVD-AWS-0104`, open egress of the node security group: rule `egress_all` of the module; the
+  nodes reach ECR, the EKS API, STS and the package repositories through the NAT gateway.
+
+Nothing of this root is excluded: both exceptions are tied to the file of the module that reports
+them.
+
 ## Run it
 
 ```sh

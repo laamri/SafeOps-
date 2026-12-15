@@ -21,11 +21,6 @@ data "aws_eks_cluster" "this" {
   name = data.terraform_remote_state.platform.outputs.cluster_name
 }
 
-# Retrieve an authentication token using the current AWS identity
-data "aws_eks_cluster_auth" "this" {
-  name = data.terraform_remote_state.platform.outputs.cluster_name
-}
-
 provider "kubernetes" {
   host = data.aws_eks_cluster.this.endpoint
 
@@ -33,7 +28,12 @@ provider "kubernetes" {
     data.aws_eks_cluster.this.certificate_authority[0].data
   )
 
-  token = data.aws_eks_cluster_auth.this.token
+  # Refresh temporary authentication when needed; do not persist a token data source in state.
+  exec {
+    api_version = "client.authentication.k8s.io/v1beta1"
+    command     = "aws"
+    args        = ["eks", "get-token", "--cluster-name", data.terraform_remote_state.platform.outputs.cluster_name, "--region", var.region]
+  }
 }
 
 provider "helm" {
@@ -44,6 +44,10 @@ provider "helm" {
       data.aws_eks_cluster.this.certificate_authority[0].data
     )
 
-    token = data.aws_eks_cluster_auth.this.token
+    exec {
+      api_version = "client.authentication.k8s.io/v1beta1"
+      command     = "aws"
+      args        = ["eks", "get-token", "--cluster-name", data.terraform_remote_state.platform.outputs.cluster_name, "--region", var.region]
+    }
   }
 }

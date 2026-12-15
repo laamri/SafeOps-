@@ -1,5 +1,4 @@
-# Keycloak 26 in production mode ("start"), its data in the keycloak database of PostgreSQL.
-# Plain HTTP behind the ingress, which terminates TLS in the cloud (KC_PROXY_HEADERS=xforwarded).
+# Keycloak uses PostgreSQL (RDS in production); local writable directories are scratch space.
 apiVersion: v1
 kind: Service
 metadata:
@@ -12,7 +11,10 @@ spec:
   ports:
     - name: http
       port: 8080
-      targetPort: http
+      targetPort: 8080
+    - name: management
+      port: 9000
+      targetPort: 9000
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -30,6 +32,7 @@ spec:
         app.kubernetes.io/name: keycloak
         role: identity
     spec:
+      serviceAccountName: sa-keycloak
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
@@ -69,9 +72,15 @@ spec:
               containerPort: 9000
           env:
             - name: KC_BOOTSTRAP_ADMIN_USERNAME
-              valueFrom: {secretKeyRef: {name: tiko-secrets, key: KC_ADMIN}}
+              valueFrom:
+                secretKeyRef:
+                  name: tiko-secrets
+                  key: KC_ADMIN
             - name: KC_BOOTSTRAP_ADMIN_PASSWORD
-              valueFrom: {secretKeyRef: {name: tiko-secrets, key: KC_ADMIN_PASSWORD}}
+              valueFrom:
+                secretKeyRef:
+                  name: tiko-secrets
+                  key: KC_ADMIN_PASSWORD
             - name: KC_DB
               value: postgres
             - name: KEYCLOAK_DB_NAME
@@ -83,7 +92,10 @@ spec:
             - name: KC_DB_PASSWORD
               valueFrom: {secretKeyRef: {name: tiko-secrets, key: KEYCLOAK_DB_PASSWORD}}
             - name: KC_HOSTNAME
-              valueFrom: {configMapKeyRef: {name: tiko-config, key: TIKO_AUTH_ORIGIN}}
+              valueFrom:
+                configMapKeyRef:
+                  name: tiko-config
+                  key: TIKO_AUTH_ORIGIN
             - name: KC_HOSTNAME_BACKCHANNEL_DYNAMIC
               value: "true"
             - name: KC_HTTP_ENABLED
@@ -127,6 +139,7 @@ spec:
             httpGet:
               path: /health/live
               port: management
+            initialDelaySeconds: 45
             periodSeconds: 15
             timeoutSeconds: 5
       volumes:
