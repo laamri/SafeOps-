@@ -1,0 +1,150 @@
+A5-4 - CIS KUBERNETES BASELINE BEFORE HARDENING
+Date: 2026-12-11
+Context: kind-tiko-security-lab
+Source commit: a2c2cc4280bdae2beac0286c922a330b7ad6ef9f
+Branch: axe5-sayf
+Kubernetes: v1.35.8
+kube-bench: v0.17.0
+Benchmark: cis-2.0
+Image: aquasec/kube-bench@sha256:6ec44f70a156bc2b622a421c6848b280bfd514fd28ae198d8e78ea1c943984ea
+Audit namespace: security-audit
+Run finished UTC: 2026-12-11T15:31:04Z
+
+EXECUTION RESULTS
+All three final Jobs completed, exit code 0. Job success does not establish CIS compliance.
+
+kube-bench-control-plane
+  Node: tiko-security-lab-control-plane
+  Targets: master,controlplane,etcd,node,policies
+  Pod UID: 8ade159c-286e-47a1-88ed-c7b50eeba808
+  Image ID: docker.io/aquasec/kube-bench@sha256:6ec44f70a156bc2b622a421c6848b280bfd514fd28ae198d8e78ea1c943984ea
+  Exit: 0
+  PASS=63 FAIL=12 WARN=56 INFO=0
+  Report SHA256: d345c5c2db81fc8ce8a6d98e6c77f29cd78375655d5a2f3b3a2c3e39318f14aa
+
+kube-bench-worker1
+  Node: tiko-security-lab-worker
+  Targets: node
+  Pod UID: 9781380e-836c-4da2-9a67-a7c42c5b33f5
+  Image ID: docker.io/aquasec/kube-bench@sha256:6ec44f70a156bc2b622a421c6848b280bfd514fd28ae198d8e78ea1c943984ea
+  Exit: 0
+  PASS=17 FAIL=2 WARN=6 INFO=0
+  Report SHA256: 4e2a24751e25db3352be7a13341c833cbe468302737a4ea145d90a91b62272ef
+
+kube-bench-worker2
+  Node: tiko-security-lab-worker2
+  Targets: node
+  Pod UID: 617d124f-ef21-4826-a802-67cccaa3391d
+  Image ID: docker.io/aquasec/kube-bench@sha256:6ec44f70a156bc2b622a421c6848b280bfd514fd28ae198d8e78ea1c943984ea
+  Exit: 0
+  PASS=17 FAIL=2 WARN=6 INFO=0
+  Report SHA256: 4e2a24751e25db3352be7a13341c833cbe468302737a4ea145d90a91b62272ef
+
+Counts are taken from Summary total. INFO section headings are not control results.
+The worker reports are identical. The control plane includes additional targets.
+
+AUDIT PODS BEFORE CLEANUP
+kube-bench-control-plane-qrk6f | Succeeded | tiko-security-lab-control-plane | 10.244.0.6
+kube-bench-worker1-gc8gg | Succeeded | tiko-security-lab-worker | 10.244.1.7
+kube-bench-worker2-5t5xq | Succeeded | tiko-security-lab-worker2 | 10.244.2.7
+
+FINAL AUDIT POD SECURITY
+{"capabilities": {"add": ["DAC_OVERRIDE"], "drop": ["ALL"]}, "hostPID": true, "hostPathsReadOnly": true, "node": "tiko-security-lab-control-plane", "pod": "kube-bench-control-plane-qrk6f", "projectedTokenSources": 0, "tokenAutomount": false}
+{"capabilities": {"add": ["DAC_OVERRIDE"], "drop": ["ALL"]}, "hostPID": true, "hostPathsReadOnly": true, "node": "tiko-security-lab-worker", "pod": "kube-bench-worker1-gc8gg", "projectedTokenSources": 0, "tokenAutomount": false}
+{"capabilities": {"add": ["DAC_OVERRIDE"], "drop": ["ALL"]}, "hostPID": true, "hostPathsReadOnly": true, "node": "tiko-security-lab-worker2", "pod": "kube-bench-worker2-5t5xq", "projectedTokenSources": 0, "tokenAutomount": false}
+
+FAIL CONTROLS
+control-plane:
+[FAIL] 1.1.12 Ensure that the etcd data directory ownership is set to etcd:etcd (Automated)
+[FAIL] 1.2.5 Ensure that the --kubelet-certificate-authority argument is set as appropriate (Automated)
+[FAIL] 1.2.15 Ensure that the --profiling argument is set to false (Automated)
+[FAIL] 1.2.16 Ensure that the --audit-log-path argument is set (Automated)
+[FAIL] 1.2.17 Ensure that the --audit-log-maxage argument is set to 30 or as appropriate (Automated)
+[FAIL] 1.2.18 Ensure that the --audit-log-maxbackup argument is set to 10 or as appropriate (Automated)
+[FAIL] 1.2.19 Ensure that the --audit-log-maxsize argument is set to 100 or as appropriate (Automated)
+[FAIL] 1.2.30 Ensure that the --service-account-extend-token-expiration parameter is set to false (Automated)
+[FAIL] 1.3.2 Ensure that the --profiling argument is set to false (Automated)
+[FAIL] 1.4.1 Ensure that the --profiling argument is set to false (Automated)
+[FAIL] 4.1.1 Ensure that the kubelet service file permissions are set to 600 or more restrictive (Automated)
+[FAIL] 4.1.9 If the kubelet config.yaml configuration file is being used validate permissions set to 600 or more restrictive (Automated)
+worker1:
+[FAIL] 4.1.1 Ensure that the kubelet service file permissions are set to 600 or more restrictive (Automated)
+[FAIL] 4.1.9 If the kubelet config.yaml configuration file is being used validate permissions set to 600 or more restrictive (Automated)
+worker2:
+[FAIL] 4.1.1 Ensure that the kubelet service file permissions are set to 600 or more restrictive (Automated)
+[FAIL] 4.1.9 If the kubelet config.yaml configuration file is being used validate permissions set to 600 or more restrictive (Automated)
+
+APPLICATION PRESERVATION
+sameWorkloadSpecs: True
+samePodsUidsAndRestarts: True
+allActivePodsReady: True
+samePvcUidsAndBoundState: True
+sealedSecretsSynced: True
+currentContextUnchanged: True
+api-gateway-58f494f4ff-ts465 | Running | Ready=True | restarts=11
+appointment-service-7498d4dcdc-mmrs5 | Running | Ready=True | restarts=67
+frontend-7d968d97b8-j7v8w | Running | Ready=True | restarts=26
+keycloak-6dfdc45fcd-5wgmb | Running | Ready=True | restarts=6
+keycloak-bootstrap-7cw96 | Succeeded | Ready=False | restarts=0
+postgres-0 | Running | Ready=True | restarts=4
+profile-notification-service-574fb98b4-lcjfb | Running | Ready=True | restarts=56
+queue-service-7574bbbbcc-kv24w | Running | Ready=True | restarts=55
+frontendHttp | exit=0 | HTTP fetch successful
+gatewayHealth | exit=0 | {"groups":["liveness","readiness"],"status":"UP"}
+queue-serviceHealth | exit=0 | {"groups":["liveness","readiness"],"status":"UP"}
+appointment-serviceHealth | exit=0 | {"groups":["liveness","readiness"],"status":"UP"}
+profile-notification-serviceHealth | exit=0 | {"groups":["liveness","readiness"],"status":"UP"}
+
+CLEANUP
+Successful audit Jobs and dependent Pods deleted after verifying saved report hashes and Job UIDs.
+No Jobs or Pods remain in security-audit; the empty namespace was retained.
+All seven active Tiko Pods still Ready after cleanup.
+
+INTERPRETATION AND LIMITS
+Every log warns that API version auto-detection failed and assumed 1.18.
+The Jobs had no API token/kubeconfig. Server version was independently verified as v1.35.8.
+Explicit --benchmark cis-2.0 selects the pinned CIS profile; fallback auto-detection was not used to choose it.
+Manual controls, including nominal manual PASS results, need independent review.
+No API-level policy compliance or full CIS certification is asserted.
+No node hardening, file permission change, static-Pod update or application rollout was performed.
+No EKS/Minikube operation, Git push, PR, browser sign-in or business-write test was performed.
+
+LOCAL EXECUTION NOTES
+kind load failed due to an unavailable multi-platform archive digest.
+CRI pull of the same immutable image succeeded on all three nodes.
+The first Job attempt with all capabilities dropped failed before checks because kubelet.service.d is 0644.
+Its logs/events were saved in failed-attempt-without-dac-2026-12-11 before replacement.
+The successful attempt retained only DAC_OVERRIDE, root UID, read-only host mounts and no API token.
+
+LOCAL ARTIFACTS (ignored by Git)
+security-lab/kube-bench/baseline.py: prepare, launch, collect and cleanup helper; completed baseline overwrite guard.
+security-lab/kube-bench/kube-bench-control-plane.json
+security-lab/kube-bench/kube-bench-worker1.json
+security-lab/kube-bench/kube-bench-worker2.json
+evidence/kube-bench/baseline-after-2026-12-11.json
+evidence/kube-bench/baseline-apply-2026-12-11.txt
+evidence/kube-bench/baseline-audit-pods-2026-12-11.json
+evidence/kube-bench/baseline-before-2026-12-11.json
+evidence/kube-bench/baseline-cleanup-2026-12-11.txt
+evidence/kube-bench/baseline-final-checks-2026-12-11.json
+evidence/kube-bench/baseline-finding-corroboration-2026-12-11.json
+evidence/kube-bench/baseline-host-mounts-2026-12-11.json
+evidence/kube-bench/baseline-image-loading-2026-12-11.json
+evidence/kube-bench/baseline-jobs-2026-12-11.json
+evidence/kube-bench/baseline-post-health-2026-12-11.json
+evidence/kube-bench/baseline-profile-hashes-2026-12-11.txt
+evidence/kube-bench/baseline-report-sensitive-pattern-scan-2026-12-11.json
+evidence/kube-bench/baseline-server-dry-run-2026-12-11.txt
+evidence/kube-bench/baseline-summary-2026-12-11.json
+evidence/kube-bench/control-plane-before.txt
+evidence/kube-bench/worker1-before.txt
+evidence/kube-bench/worker2-before.txt
+
+REPORT REVIEW
+No include-test-output option was used.
+The reports contain control descriptions, static remediation instructions and summary counts.
+A limited scan found zero private-key headers, Bearer tokens, JWTs or AWS access-key patterns.
+This limited scan is not the pending repository-wide plaintext-secret/Git-history audit.
+
+NEXT
+Review manual controls and kind exceptions, prepare selected changes with rollback, then repeat the same image/profile for comparison.

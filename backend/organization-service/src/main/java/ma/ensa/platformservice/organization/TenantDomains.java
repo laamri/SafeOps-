@@ -188,7 +188,7 @@ class TenantDomains {
     static String normalize(String host) {
         try {
             String value = IDN.toASCII(host.strip().replaceFirst("\\.$", ""), IDN.USE_STD3_ASCII_RULES).toLowerCase(Locale.ROOT);
-            if (value.length() <= 253 && value.matches("(?:[a-z0-9-]+\\.)+[a-z][a-z0-9-]*")) return value;
+            if (value.length() <= 253 && value.matches("(?:[a-z0-9-]++\\.)++[a-z][a-z0-9-]*+")) return value;
         } catch (IllegalArgumentException | NullPointerException ignored) { }
         throw invalid();
     }

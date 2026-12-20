@@ -15,3 +15,15 @@ variable "argocd_chart_version" {
   type        = string
   default     = "10.11.7"
 }
+
+variable "repository_url" {
+  description = "Git repository read by Argo CD. It is public: no credential"
+  type        = string
+  default     = "https://github.com/QuantumByte2007/SafeOps-.git"
+}
+
+variable "repository_revision" {
+  description = "Branch, tag or commit to deploy. HEAD is the default branch"
+  type        = string
+  default     = "HEAD"
+}

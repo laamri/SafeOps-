@@ -87,10 +87,9 @@ resource "aws_vpc_endpoint" "s3" {
 }
 
 # Security group of the public load balancer, the only one open to the Internet (80 and 443).
-# The Ingress gives it to the AWS Load Balancer Controller with the annotation
-# alb.ingress.kubernetes.io/security-groups; the controller then opens the node security group to it.
+# The edge root creates the load balancer and opens the pods to it.
 resource "aws_security_group" "alb" {
-  #checkov:skip=CKV2_AWS_5:attached by the AWS Load Balancer Controller, outside Terraform
+  #checkov:skip=CKV2_AWS_5:attached to the load balancer of the edge root
   name        = "${var.project}-alb"
   description = "Public load balancer: HTTP and HTTPS from the Internet"
   vpc_id      = module.vpc.vpc_id

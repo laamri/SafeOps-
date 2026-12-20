@@ -1,0 +1,32 @@
+# A3-4: Read permissions shared by both human groups.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tiko-viewer-binding
+  namespace: tiko
+subjects:
+  - kind: Group
+    name: tiko-viewers
+    apiGroup: rbac.authorization.k8s.io
+  - kind: Group
+    name: tiko-developers
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: tiko-viewer
+  apiGroup: rbac.authorization.k8s.io
+---
+# Developers can additionally delete individual pods in tiko.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: tiko-developer-binding
+  namespace: tiko
+subjects:
+  - kind: Group
+    name: tiko-developers
+    apiGroup: rbac.authorization.k8s.io
+roleRef:
+  kind: Role
+  name: tiko-developer
+  apiGroup: rbac.authorization.k8s.io

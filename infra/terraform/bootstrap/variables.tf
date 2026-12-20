@@ -59,3 +59,9 @@ variable "domain_name" {
     error_message = "domain_name must be a lowercase domain such as maw3id.lat, without https:// or a final dot."
   }
 }
+
+variable "ci_user_name" {
+  description = "Existing IAM user of GitHub Actions, which receives the right to push images. Empty: the policy is created but attached to nobody."
+  type        = string
+  default     = "github-actions-terraform"
+}

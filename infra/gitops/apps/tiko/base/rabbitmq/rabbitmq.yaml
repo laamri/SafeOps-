@@ -1,4 +1,4 @@
-# RabbitMQ 4: queue-service and appointment-service publish, notification-service consumes.
+# Existing RabbitMQ 4 component: publishers queue/appointment, consumer notification.
 # In AWS the production path is Amazon MQ; for the demo this single pod with a volume is enough.
 apiVersion: v1
 kind: Service
@@ -36,6 +36,7 @@ spec:
         app.kubernetes.io/name: rabbitmq
         role: broker
     spec:
+      serviceAccountName: sa-rabbitmq
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true

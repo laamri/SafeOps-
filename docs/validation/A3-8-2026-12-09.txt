@@ -1,0 +1,143 @@
+﻿A3-8 - DEMO RECREATION, ENCRYPTED KEY BACKUP AND APPLICATION SECRET ADOPTION
+Captured UTC: 2026-12-09T16:20:29.4141730Z
+Context: kind-tiko-security-lab; namespace: tiko
+Source before documentation finalization: 603870c0edc8717c200dd27a1efbbf06218feca6
+Status: sections 2 through 5 of the supplied second-phase plan completed. A3-8 overall remains in progress; Kustomize overlay, Gitleaks audit, team backup/recovery and GitOps publication remain pending.
+No secret values, private key material, decrypted key JSON, OAuth token, application response bodies or ciphertext payloads are included in this record. Result comparisons used memory only.
+
+1. DEMO RECREATION
+Deleted only Secret/sealed-demo in tiko; retained SealedSecret/sealed-demo and the controller. Commands used explicit kind context.
+kubectl --context kind-tiko-security-lab delete secret sealed-demo -n tiko --wait=true --timeout=30s
+kubectl --context kind-tiko-security-lab wait --for=create secret/sealed-demo -n tiko --timeout=60s
+{
+    "CapturedUtc":  "2026-12-09T15:59:32.3135441Z",
+    "Context":  "kind-tiko-security-lab",
+    "Namespace":  "tiko",
+    "Name":  "sealed-demo",
+    "OldSecretUid":  "317e1709-dce3-41d8-87c2-967fef3182f1",
+    "NewSecretUid":  "1aa04520-9270-4b3a-b1a0-a9066b9ccd2b",
+    "UidChanged":  true,
+    "DataPreserved":  true,
+    "KeyCount":  2,
+    "SealedSecretUid":  "9f05a69a-cdfe-494c-bd4f-05078eb441ba",
+    "SealedSecretRetained":  true,
+    "OwnerMatches":  true,
+    "ElapsedSeconds":  1.2879399
+}
+PASS: new Secret UID, identical two-entry data, retained SealedSecret UID, matching owner reference.
+
+2. PRIVATE SEALING KEY BACKUP
+Selection: Secrets in kube-system labeled sealedsecrets.bitnami.com/sealed-secrets-key (all matching keys, not only one named key).
+Private key export captured in memory, encrypted using ProtectedData.Protect with DPAPI CurrentUser before the only file write. Recovered using ProtectedData.Unprotect in memory and compared exactly with the original export. Plaintext byte buffers cleared afterward; no plaintext backup file created.
+{
+    "BackupFile":  "%USERPROFILE%\\devsecops-private-backups\\sealed-secrets-kind-2026-12-09-160055081Z.dpapi",
+    "Bytes":  7670,
+    "EncryptedFileSha256":  "6E9FEDB2FAC028F14C8EC17BD8C3EEAB0B1A467B0B5944F5D74D53EE6626787F",
+    "Protection":  "Windows DPAPI CurrentUser",
+    "KeyCount":  1,
+    "KeySecretNames":  [
+                           "sealed-secrets-keyc8xqg"
+                       ],
+    "CertificateSha256":  [
+                              "F31CE0B804CB52D1DB0703C565596045CA297485D88361FBDEE2F785415F4A55"
+                          ],
+    "RoundTripIdentical":  true,
+    "AclInheritanceDisabled":  true,
+    "AclOnlyUserAndSystem":  true,
+    "OutsideRepository":  true,
+    "BackupDirectoryNotGitWorktree":  true,
+    "PlaintextWrittenToDisk":  false,
+    "FullIndependentClusterRestoreTested":  false
+}
+PASS: encrypted backup exists, encrypted-file hash unchanged, local decryption byte-for-byte identical, ACLs restricted to current Windows user and SYSTEM. Backup directory is outside the repository and is not a Git worktree.
+Limit: DPAPI protection depends on the Windows user/profile. This local backup alone does not cover complete computer loss. A portable protected team vault copy and an independent-cluster restore have not been completed.
+
+3. APPLICATION SECRET ENCRYPTION AND VALIDATION
+Fetched the current public certificate through the kind controller and verified that its certificate hash is present in the tested backup. Clean input included only apiVersion/kind, name/namespace, type/data (and immutable if set); original labels, annotations and server metadata were excluded.
+{
+    "CapturedUtc":  "2026-12-09T16:09:57.5188416Z",
+    "Context":  "kind-tiko-security-lab",
+    "Name":  "tiko-secrets",
+    "Namespace":  "tiko",
+    "OriginalUid":  "54191bac-4e44-439b-8534-bab2d062124c",
+    "OriginalResourceVersion":  "56161",
+    "OriginalKeyCount":  15,
+    "EncryptedKeyCount":  15,
+    "Scope":  "strict",
+    "CertificateCoveredByVerifiedBackup":  true,
+    "CertificateSha256":  "F31CE0B804CB52D1DB0703C565596045CA297485D88361FBDEE2F785415F4A55",
+    "ValidationExit":  0,
+    "EncryptedManifestSha256":  "0AFF406774D321B8BC848B33D8DF38A3BDB15A789B2F7028C0865D8C8EBF1373",
+    "PlaintextWrittenToDisk":  false
+}
+Encrypted file: security-lab/sealed-secrets/sealed-tiko-secrets.yaml; still ignored by Git and not in the common Kustomize bundle.
+kubeseal --context kind-tiko-security-lab --cert security-lab/sealed-secrets/kind-public-cert.pem --scope strict --format yaml -> 15 encrypted entries
+kubeseal --context kind-tiko-security-lab --controller-name sealed-secrets-controller --controller-namespace kube-system --validate -> exit 0 before annotation/apply
+One initial operator preflight stopped on PowerShell null-array counting of an absent ownerReferences field. Metadata inspection confirmed 15 keys, Opaque type, zero owners and unchanged resourceVersion 56161. The check was corrected before any adoption mutation; all subsequent acceptance checks passed.
+
+4. IN-PLACE ADOPTION
+kubectl --context kind-tiko-security-lab annotate secret tiko-secrets -n tiko sealedsecrets.bitnami.com/managed=true --overwrite --resource-version=56161
+kubectl --context kind-tiko-security-lab apply -f security-lab/sealed-secrets/sealed-tiko-secrets.yaml
+kubectl --context kind-tiko-security-lab wait --for=condition=Synced sealedsecret/tiko-secrets -n tiko --timeout=60s
+{
+    "CapturedUtc":  "2026-12-09T16:09:59.9654499Z",
+    "Context":  "kind-tiko-security-lab",
+    "Namespace":  "tiko",
+    "Name":  "tiko-secrets",
+    "OriginalSecretUid":  "54191bac-4e44-439b-8534-bab2d062124c",
+    "ManagedSecretUid":  "54191bac-4e44-439b-8534-bab2d062124c",
+    "SameSecretUid":  true,
+    "BeforeKeyCount":  15,
+    "AfterKeyCount":  15,
+    "ChangedValueCount":  0,
+    "AllValuesPreserved":  true,
+    "TypePreserved":  true,
+    "Synced":  true,
+    "OwnerReferenceMatches":  true,
+    "SealedSecretUid":  "f84d6c6f-1f4f-4ec6-b3f6-4d93f393967d",
+    "SecretResourceVersion":  "135285",
+    "ApplicationSecretDeleted":  false,
+    "PasswordsRegenerated":  false,
+    "PlaintextWrittenToDisk":  false,
+    "CommonKustomizeChanged":  false
+}
+PASS: application Secret adopted in place; all 15 base64-encoded data values compared case-sensitively and matched, key counts matched, type/UID retained, owner reference matched the live SealedSecret. No credential generation, application Secret deletion, consumer/config change or workload restart was performed.
+Ownership dependency: deletion of the application SealedSecret can garbage-collect its generated Secret. GitOps deletion/prune protections remain integration work.
+
+5. APPLICATION ACCEPTANCE
+Frontend before migration: HTTP 200 via existing explicit kind frontend port-forward at 127.0.0.1:8085. Existing forward retained; no new application deployment.
+Post-migration HTTP checks (response bodies discarded; OAuth token supplied to host curl through stdin, not process arguments):
+/ | auth=none | HTTP=200 | expected=200 | exit=0 | PASS
+/api/establishments | auth=none | HTTP=401 | expected=401 | exit=0 | PASS
+/api/tickets/me | auth=none | HTTP=401 | expected=401 | exit=0 | PASS
+/api/appointments/me | auth=none | HTTP=401 | expected=401 | exit=0 | PASS
+/api/notifications | auth=none | HTTP=401 | expected=401 | exit=0 | PASS
+/api/establishments | auth=Keycloak client_credentials | HTTP=200 | expected=200 | exit=0 | PASS
+/api/appointments/me | auth=Keycloak client_credentials | HTTP=200 | expected=200 | exit=0 | PASS
+/api/notifications | auth=Keycloak client_credentials | HTTP=200 | expected=200 | exit=0 | PASS
+Health checks through the intended frontend/gateway service paths:
+from=deployment/frontend | http://api-gateway:8888/actuator/health | status=UP | exit=0 | PASS
+from=deployment/api-gateway | http://queue-service:8081/actuator/health | status=UP | exit=0 | PASS
+from=deployment/api-gateway | http://appointment-service:8082/actuator/health | status=UP | exit=0 | PASS
+from=deployment/api-gateway | http://profile-notification-service:8083/actuator/health | status=UP | exit=0 | PASS
+Application Pod state and restart counts before/after:
+api-gateway-58f494f4ff-ts465 | Running | before=7 | after=7 | PASS
+appointment-service-7498d4dcdc-mmrs5 | Running | before=52 | after=52 | PASS
+frontend-7d968d97b8-j7v8w | Running | before=7 | after=7 | PASS
+keycloak-6dfdc45fcd-5wgmb | Running | before=3 | after=3 | PASS
+keycloak-bootstrap-7cw96 | Succeeded | before=0 | after=0 | PASS
+postgres-0 | Running | before=1 | after=1 | PASS
+profile-notification-service-574fb98b4-lcjfb | Running | before=52 | after=52 | PASS
+queue-service-7574bbbbcc-kv24w | Running | before=52 | after=52 | PASS
+Persistent storage:
+data-postgres-0 | Bound | PASS
+keycloak-data | Bound | PASS
+Controller available replicas: 1
+SealedSecret/sealed-demo | ns=tiko | UID=9f05a69a-cdfe-494c-bd4f-05078eb441ba | Synced=True
+SealedSecret/tiko-secrets | ns=tiko | UID=f84d6c6f-1f4f-4ec6-b3f6-4d93f393967d | Synced=True
+
+6. SCOPE, ARTIFACTS AND REMAINING WORK
+Only kind-tiko-security-lab changed. No Minikube, pfs-scrum30, EKS, application image rebuild, Pod rollout, common k8s/Kustomize change, Git push, Jira update or PR. Existing application remains the pre-feature1-merge deployment. No browser sign-in or business-write workflow was exercised.
+The real encrypted manifest is local/ignored; only sanitized documentation/evidence is prepared for Git in this phase. Targeted new-evidence review is not a completed Gitleaks audit of the repository or history.
+Remaining: dedicated kind Kustomize integration without modifying the common team configuration; audit secret.yaml and Git history with Gitleaks; protected portable team backup and independent-cluster recovery; GitOps destination/review/publication; EKS validation.
+Official adoption and backup references: https://github.com/bitnami/sealed-secrets#managing-existing-secrets ; https://github.com/bitnami/sealed-secrets#how-can-i-do-a-backup-of-my-sealedsecrets

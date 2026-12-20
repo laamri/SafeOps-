@@ -58,9 +58,22 @@ if [ "$1 $2" = "eks update-kubeconfig" ]; then
   cp "$K3S_CONFIG" "$2"
 else exec "$REAL_AWS" "$@"; fi
 STUB
+cat >"$tmp/bin/curl" <<'STUB'
+#!/usr/bin/env bash
+echo "${PUBLIC_ADDRESS:-198.51.100.7}" # the only call is the one that reads the public address
+STUB
 cat >"$tmp/bin/kubectl" <<'STUB'
 #!/usr/bin/env bash
 if [ -n "${FAIL_KUBECTL:-}" ] && [[ "$*" == $FAIL_KUBECTL ]]; then echo "simulated kubectl error" >&2; exit 1; fi
+# This fixture exercises session cleanup, not ESO installation (covered by Terraform/render tests).
+if [[ "$*" == "apply --server-side -k ../gitops/platform/external-secrets" ]] ||
+   [[ "$*" == "wait --for=condition=Ready clustersecretstore/aws-secrets-manager --timeout=2m" ]] ||
+   [[ "$*" == "wait --for=condition=Established crd/clustersecretstores.external-secrets.io"* ]] ||
+   [[ "$*" == "get crd sealedsecrets.bitnami.com"* ]] ||
+   [[ "$*" == "-n tiko get secret tiko-secrets"* ]] ||
+   [[ "$*" == "apply -f ../gitops/apps/tiko/base/namespace.yaml" ]] ||
+   [[ "$*" == "-n tiko apply --server-side -f ../gitops/apps/tiko/overlays/prod/external-secret.yaml" ]] ||
+   [[ "$*" == "-n tiko wait --for=condition=Ready externalsecret/tiko-secrets"* ]]; then exit 0; fi
 exec "$REAL_KUBECTL" "$@"
 STUB
 cat >"$tmp/bin/terraform" <<'STUB'
@@ -71,7 +84,12 @@ root=${1#-chdir=} action=$2
 shift 2
 state=$TEST_DIR/state/$root
 case $action in
-  state) if [ -f "$state" ]; then echo "some.resource"; fi; exit ;;
+  state)
+    if [ "$1" = rm ]; then echo "forget $root $2" >>"$TEST_DIR/calls"; exit; fi
+    if [ -f "$state" ]; then echo "some.resource"; fi
+    if [ -f "$state" ] && [ "$root" = edge ]; then echo "helm_release.controller"; fi
+    if [ -f "$state" ] && [ "$root" = gitops ]; then printf '%s\n' helm_release.applications helm_release.argocd; fi
+    exit ;;
   output) if [ "$2" = node_security_group_id ]; then echo sg-nodes; else echo tiko; fi; exit ;;
 esac
 echo "$action $root $*" >>"$TEST_DIR/calls"
@@ -86,13 +104,17 @@ case "$action $root" in
   "destroy platform")
     aws eks delete-cluster --name tiko >/dev/null
     aws logs create-log-group --log-group-name /aws/eks/tiko/cluster ;; # late logs of EKS
+  "apply gitops") touch "$state" ;;
   "apply data")
     [ -f "$state" ] || aws rds create-db-instance --db-instance-identifier tiko --engine postgres \
       --db-instance-class db.t4g.micro --allocated-storage 20 --master-username a --master-user-password 12345678 >"$state" ;;
+  "apply edge" | "apply gitops") touch "$state" ;;
+  "destroy gitops")
+    # what Kubernetes created must already be gone, as well as what only Argo CD or the controller of edge can delete
+    KUBECONFIG=$K3S_CONFIG "$REAL_KUBECTL" get services,ingress,pvc,pv,applications.argoproj.io,targetgroupbindings.elbv2.k8s.aws \
+      -A --no-headers 2>&1 |
+      grep -E 'LoadBalancer|ingress|pvc-|applications.argoproj.io/|targetgroupbinding' >"$TEST_DIR/left-in-cluster" || true ;;
   "destroy data")
-    # what Kubernetes created must already be gone
-    KUBECONFIG=$K3S_CONFIG "$REAL_KUBECTL" get services,ingress,pvc,pv,applications.argoproj.io -A --no-headers 2>&1 |
-      grep -E 'LoadBalancer|ingress|pvc-|applications.argoproj.io/' >"$TEST_DIR/left-in-cluster" || true
     aws rds delete-db-instance --db-instance-identifier tiko --skip-final-snapshot >/dev/null ;;
 esac
 if [ "$action" = destroy ]; then rm "$state"; fi
@@ -102,8 +124,11 @@ K3S_CONFIG=$(native "$K3S_CONFIG")
 export K3S_CONFIG PATH="$tmp/bin:$PATH"
 
 # ---- copy of the repository layout, with a short setup job (the real one has its own test)
-mkdir -p "$tmp/terraform/platform" "$tmp/gitops/platform/db-setup"
+mkdir -p "$tmp/terraform/"{platform,data,network,gitops,secrets} "$tmp/gitops/platform/db-setup"
 cp "$source/session.sh" "$tmp/terraform/"
+cp "$source/check-persistent-ownership.py" "$tmp/terraform/"
+cp "$source/data/main.tf" "$tmp/terraform/data/"
+cp "$source/secrets/main.tf" "$source/secrets/versions.tf" "$tmp/terraform/secrets/"
 cat >"$tmp/gitops/platform/db-setup/kustomization.yaml" <<'YAML'
 resources: [job.yaml]
 YAML
@@ -137,6 +162,9 @@ run up --yes
 check "example address refused" "1 0" "$code $(wc -l <"$tmp/calls" | tr -d ' ')"
 contains "example address explained" "example address" "$tmp/out"
 allowed 198.51.100.7/32
+PUBLIC_ADDRESS=198.51.100.99 run up --yes
+check "up with another address refused" "1 0" "$code $(wc -l <"$tmp/calls" | tr -d ' ')"
+contains "the new address is given" "Put 198.51.100.99/32 there" "$tmp/out"
 run up
 check "no confirmation, nothing done" "1 0" "$code $(wc -l <"$tmp/calls" | tr -d ' ')"
 backend 999999999999
@@ -145,16 +173,29 @@ check "other AWS account refused" "1 0" "$code $(wc -l <"$tmp/calls" | tr -d ' '
 backend 123456789012
 run check
 check "check passes on an empty account" 0 "$code"
+aws secretsmanager create-secret --name tiko/production/application \
+  --tags Key=project,Value=tiko Key=lifecycle,Value=persistent >/dev/null
+# Synthetic fixture content, never real application credentials.
+aws secretsmanager put-secret-value --secret-id tiko/production/application --secret-string fixture-only >/dev/null
+aws secretsmanager create-secret --name tiko/production/ses --secret-string fixture-only \
+  --tags Key=project,Value=tiko Key=lifecycle,Value=persistent >/dev/null
+run check
+check "persistent secret is reported but is not a temporary leftover" 0 "$code"
+contains "persistent cost remains visible" "KEPT    persistent secrets (still billed): tiko/production/application" "$tmp/out"
 
 echo "---- up"
 run up --yes
 check "up succeeds" 0 "$code"
-check "everything is downloaded first" "init init init apply apply apply" "$(awk '{printf "%s%s", sep, $1; sep=" "}' "$tmp/calls")"
-check "creation order" "network platform data" "$(calls apply)"
+check "everything is downloaded first" "init init init init init init apply apply apply apply" "$(awk '{printf "%s%s", sep, $1; sep=" "}' "$tmp/calls")"
+check "creation order" "network platform data gitops" "$(calls apply)"
+contains "no certificate: edge is left out" "edge skipped: the certificate of maw3id.lat is not issued yet" "$tmp/out"
 contains "data receives the cluster" "-var eks_cluster_name=tiko -var eks_node_security_group_id=sg-nodes" "$tmp/calls"
 check "setup job done" 1 "$(k -n db-setup get job db-setup -o jsonpath='{.status.succeeded}')"
+key=$(native "$tmp/key.pem") cert=$(native "$tmp/cert.pem")
+openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj "/CN=maw3id.lat" -keyout "$key" -out "$cert" 2>/dev/null
+"$REAL_AWS" acm import-certificate --certificate "fileb://$cert" --private-key "fileb://$key" >/dev/null
 run up --yes
-check "up can be run again" 0 "$code"
+check "up can be run again, with edge before Argo CD" "0 network platform data edge gitops" "$code $(calls apply)"
 run check
 check "check fails during a session" 1 "$code"
 contains "check sees the cluster" "BILLED  EKS clusters: tiko" "$tmp/out"
@@ -172,6 +213,16 @@ spec:
   names: { kind: Application, plural: applications, singular: application }
   versions:
     - { name: v1alpha1, served: true, storage: true, schema: { openAPIV3Schema: { type: object, x-kubernetes-preserve-unknown-fields: true } } }
+---
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata: { name: targetgroupbindings.elbv2.k8s.aws }
+spec:
+  group: elbv2.k8s.aws
+  scope: Namespaced
+  names: { kind: TargetGroupBinding, plural: targetgroupbindings, singular: targetgroupbinding }
+  versions:
+    - { name: v1beta1, served: true, storage: true, schema: { openAPIV3Schema: { type: object, x-kubernetes-preserve-unknown-fields: true } } }
 ---
 apiVersion: v1
 kind: Namespace
@@ -206,29 +257,47 @@ spec:
     - metadata: { name: data }
       spec: { accessModes: [ReadWriteOnce], resources: { requests: { storage: 1Mi } } }
 YAML
-k wait --for=condition=Established crd/applications.argoproj.io --timeout=1m >/dev/null
+k wait --for=condition=Established crd/applications.argoproj.io crd/targetgroupbindings.elbv2.k8s.aws --timeout=1m >/dev/null
 k apply -f - >/dev/null <<'YAML'
 apiVersion: argoproj.io/v1alpha1
 kind: Application
 metadata: { name: tiko, namespace: default }
+---
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata: { name: frontend, namespace: tiko }
 YAML
 k -n tiko rollout status statefulset/queue --timeout=3m >/dev/null
 check "a volume is in use before down" 1 "$(k get pv -o name | wc -l | tr -d ' ')"
 
 run down
 check "down needs a confirmation" "1 0" "$code $(wc -l <"$tmp/calls" | tr -d ' ')"
+PUBLIC_ADDRESS=198.51.100.99 run down --yes
+check "address changed: nothing is destroyed" "1 " "$code $(calls destroy)"
+contains "address changed: the way out is given" "platform apply, then down again" "$tmp/out"
+allowed 198.51.0.0/16
+PUBLIC_ADDRESS=198.51.100.99 FAIL_KUBECTL="get nodes*" run down --yes
+contains "larger block: the cluster decides" "does not answer" "$tmp/out"
+allowed 198.51.100.7/32
 FAIL_KUBECTL="delete ingress*" run down --yes
 check "cleanup error: nothing is destroyed" "1 " "$code $(calls destroy)"
 contains "cleanup error: the cost is recalled" "still billed" "$tmp/out"
 FAIL_TERRAFORM="destroy platform" run down --yes
-check "destroy error: the network is kept" "1 data platform" "$code $(calls destroy)"
+check "destroy error: the network is kept" "1 gitops edge data platform" "$code $(calls destroy)"
 check "nothing left in the cluster before the first destroy" "" "$(cat "$tmp/left-in-cluster")"
 run down --yes
 check "down finishes the work" "0 platform network" "$code $(calls destroy)"
-contains "down ends with the check" "Nothing is billed by the hour any more" "$tmp/out"
+contains "down ends with the check" "No temporary resources remain" "$tmp/out"
+contains "persistent secret survived down" "tiko/production/application" "$tmp/out"
 contains "late EKS logs deleted" "ok      EKS logs" "$tmp/out"
 run down --yes
 check "down can be run again" "0 " "$code $(calls destroy)"
+run up --yes
+SKIP_KUBERNETES=1 run down --yes
+check "unreachable cluster: everything is still destroyed" "0 gitops edge data platform network" "$code $(calls destroy)"
+contains "unreachable cluster: its controller is forgotten first" "forget edge helm_release.controller" "$tmp/calls"
+contains "unreachable cluster: Argo CD is forgotten first" "forget gitops helm_release.argocd" "$tmp/calls"
+contains "unreachable cluster: its applications are forgotten too" "forget gitops helm_release.applications" "$tmp/calls"
 
 if [ "$failures" -gt 0 ]; then echo "$failures check(s) failed"; exit 1; fi
 echo "All checks passed"

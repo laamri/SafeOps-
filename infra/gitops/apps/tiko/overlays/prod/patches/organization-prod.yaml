@@ -9,11 +9,10 @@ spec:
         - name: organization-service
           env:
             # RDS
+            - name: DB_HOST
+              valueFrom: {secretKeyRef: {name: tiko-secrets, key: DB_HOST}}
             - name: SPRING_DATASOURCE_URL
-              valueFrom:
-                configMapKeyRef:
-                  name: tiko-config
-                  key: PLATFORM_JDBC_URL
+              value: jdbc:postgresql://$(DB_HOST):5432/platform?sslmode=verify-full&sslrootcert=/etc/tiko/rds/eu-north-1-bundle.pem
 
             # Real email delivery through SES
             - name: PLATFORM_EMAIL_SIMULATED

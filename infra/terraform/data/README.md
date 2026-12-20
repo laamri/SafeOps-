@@ -1,17 +1,19 @@
 # data
 
-RDS PostgreSQL with one isolated database per service, and the Secrets Manager shells of their logins.
+RDS PostgreSQL with one isolated database per service. Its KMS key and application
+credential containers now belong to the independent [persistent secrets root](../secrets/README.md).
+Read its migration section before using an existing data state.
 
 Jira: CYBER-625 (the other application secrets are CYBER-626)
 
-Status: written and tested locally, not applied yet. Needs the network root; needs the cluster (platform root,
-not started) before anything can connect.
+Status: applied, tested and destroyed on AWS on 2026-12-12 (`docs/couts.md`). Needs the network root;
+needs the cluster (platform root) before anything can connect.
 
 ## What it creates
 
 - RDS PostgreSQL 17 `tiko`: single-AZ, 20 GB, encrypted, not public, TLS required.
 - Security group: port 5432 from the EKS nodes only. Without `eks_node_security_group_id` it stays closed.
-- 4 empty secrets, filled by the setup job, and the KMS key that encrypts them, the master login and the disk.
+- Reuses the persistent KMS key and four credential containers; this root does not create/delete them.
 - IAM role of the setup job (EKS Pod Identity, no OIDC provider).
 
 | Service | Database | User | Secret |
@@ -51,8 +53,10 @@ kubectl -n db-setup wait --for=condition=complete job/db-setup --timeout=10m
 The cluster needs the `eks-pod-identity-agent` add-on. To run the job again, delete it first
 (`kubectl -n db-setup delete job db-setup`): existing passwords and data are kept.
 
-`terraform destroy` deletes the database, its backups and the secrets, without a final snapshot: nothing stays
-billed (CYBER-624), and no data survives a session.
+`terraform destroy` deletes the database and its backups, without a final snapshot.
+The RDS-managed master credential disappears with RDS. The persistent KMS key and
+four service credential containers stay; the setup job reuses passwords on the next
+session and updates endpoint metadata. Database contents still do not survive.
 
 ## Test
 

@@ -34,7 +34,7 @@ output "database_subnet_group_name" {
 }
 
 output "alb_security_group_id" {
-  description = "Security group of the public load balancer (annotation alb.ingress.kubernetes.io/security-groups)"
+  description = "Security group of the public load balancer (edge root)"
   value       = aws_security_group.alb.id
 }
 

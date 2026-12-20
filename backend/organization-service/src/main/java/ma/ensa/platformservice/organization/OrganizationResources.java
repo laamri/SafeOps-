@@ -112,8 +112,8 @@ public class OrganizationResources {
                             input.slotMinutes(), input.placesPerSlot(), input.bookingFromDays(), input.bookingMaxDays()).update();
             if (inserted == 0) throw conflict();
         } else {
-            requireOwn("organization_service_definition", org, id);
-            uniqueCode("organization_service_definition", org, id, input.code());
+            requireOwn(Owned.SERVICE, org, id);
+            uniqueCode(Owned.SERVICE, org, id, input.code());
             jdbc.sql("""
                     UPDATE organization_service_definition SET code=?, name=?, description=?, prefix=?, duration_minutes=?,
                         appointment_enabled=?, walk_in_enabled=?, active=?, queue_id=?, queue_code=?,
@@ -158,7 +158,7 @@ public class OrganizationResources {
     public void deactivateService(UUID id) {
         UUID org = admin();
         lockOrganization(org);
-        requireOwn("organization_service_definition", org, id);
+        requireOwn(Owned.SERVICE, org, id);
         jdbc.sql("UPDATE organization_service_definition SET active=false WHERE organization_id=? AND id=?").params(org, id).update();
     }
 
@@ -221,7 +221,7 @@ public class OrganizationResources {
         UUID org = admin();
         lockOrganization(org);
         var serviceIds = input.serviceIds().stream().distinct().toList();
-        serviceIds.forEach(service -> requireOwn("organization_service_definition", org, service));
+        serviceIds.forEach(service -> requireOwn(Owned.SERVICE, org, service));
         if (id == null) {
             id = UUID.randomUUID();
             int inserted = jdbc.sql("""
@@ -230,8 +230,8 @@ public class OrganizationResources {
                     """).params(org, id, input.code(), input.name().strip(), input.active(), input.maintenance()).update();
             if (inserted == 0) throw conflict();
         } else {
-            requireOwn("organization_counter", org, id);
-            uniqueCode("organization_counter", org, id, input.code());
+            requireOwn(Owned.COUNTER, org, id);
+            uniqueCode(Owned.COUNTER, org, id, input.code());
             jdbc.sql("UPDATE organization_counter SET code=?, name=?, active=?, maintenance=? WHERE organization_id=? AND id=?")
                     .params(input.code(), input.name().strip(), input.active(), input.maintenance(), org, id).update();
         }
@@ -248,7 +248,7 @@ public class OrganizationResources {
                     .orElseThrow(OrganizationResources::notFound);
             if (!java.util.Set.copyOf(counter.serviceIds()).equals(java.util.Set.copyOf(change.previous()))) throw conflict();
             var desired = change.desired().stream().distinct().toList();
-            desired.forEach(service -> requireOwn("organization_service_definition", org, service));
+            desired.forEach(service -> requireOwn(Owned.SERVICE, org, service));
             replaceLinks(org, counter.id(), desired);
         }
     }
@@ -263,7 +263,7 @@ public class OrganizationResources {
     public void deactivateCounter(UUID id) {
         UUID org = admin();
         lockOrganization(org);
-        requireOwn("organization_counter", org, id);
+        requireOwn(Owned.COUNTER, org, id);
         jdbc.sql("UPDATE organization_counter SET active=false WHERE organization_id=? AND id=?").params(org, id).update();
     }
 
@@ -291,8 +291,8 @@ public class OrganizationResources {
                 .params(org, member).query(UUID.class).optional().orElseThrow(OrganizationResources::notFound);
         var serviceIds = input.serviceIds().stream().distinct().toList();
         var counterIds = input.counterIds().stream().distinct().toList();
-        serviceIds.forEach(service -> requireOwn("organization_service_definition", org, service));
-        counterIds.forEach(counter -> requireOwn("organization_counter", org, counter));
+        serviceIds.forEach(service -> requireOwn(Owned.SERVICE, org, service));
+        counterIds.forEach(counter -> requireOwn(Owned.COUNTER, org, counter));
         jdbc.sql("DELETE FROM organization_agent_service WHERE organization_id=? AND membership_id=?").params(org, member).update();
         jdbc.sql("DELETE FROM organization_agent_counter WHERE organization_id=? AND membership_id=?").params(org, member).update();
         for (UUID service : serviceIds) {
@@ -304,14 +304,32 @@ public class OrganizationResources {
         return agents(org).stream().filter(row -> row.id().equals(member)).findFirst().orElseThrow(OrganizationResources::notFound);
     }
 
-    // Table names are fixed by calls in this class; identifiers from requests are bound parameters.
-    private void requireOwn(String table, UUID org, UUID id) {
-        jdbc.sql("SELECT id FROM " + table + " WHERE organization_id=? AND id=?").params(org, id)
+    /**
+     * The two tables the checks below read. Each query is written out once, so no part of a request
+     * ever reaches the text of a query: identifiers from requests are bound parameters.
+     */
+    private enum Owned {
+        SERVICE("SELECT id FROM organization_service_definition WHERE organization_id=? AND id=?",
+                "SELECT id FROM organization_service_definition WHERE organization_id=? AND code=? AND id<>?"),
+        COUNTER("SELECT id FROM organization_counter WHERE organization_id=? AND id=?",
+                "SELECT id FROM organization_counter WHERE organization_id=? AND code=? AND id<>?");
+
+        private final String byId;
+        private final String byCode;
+
+        Owned(String byId, String byCode) {
+            this.byId = byId;
+            this.byCode = byCode;
+        }
+    }
+
+    private void requireOwn(Owned table, UUID org, UUID id) {
+        jdbc.sql(table.byId).params(org, id)
                 .query(UUID.class).optional().orElseThrow(OrganizationResources::notFound);
     }
 
-    private void uniqueCode(String table, UUID org, UUID id, String code) {
-        if (jdbc.sql("SELECT id FROM " + table + " WHERE organization_id=? AND code=? AND id<>?")
+    private void uniqueCode(Owned table, UUID org, UUID id, String code) {
+        if (jdbc.sql(table.byCode)
                 .params(org, code, id).query(UUID.class).optional().isPresent()) throw conflict();
     }
 

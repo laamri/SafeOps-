@@ -54,7 +54,7 @@ resource "aws_kms_alias" "tfstate" {
 
 resource "aws_s3_bucket" "tfstate" {
   #checkov:skip=CKV_AWS_144:cross-Region replication is not available in the new AWS experience (one Region per project)
-  #checkov:skip=CKV_AWS_18:access logs go to the log bucket of the security root, not written yet (A2-6)
+  #checkov:skip=CKV_AWS_18:reads and writes of the state are traced by the CloudTrail trail of the security root (A2-6)
   #checkov:skip=CKV2_AWS_62:no consumer for bucket events; changes to the state are traced by CloudTrail
   bucket = local.state_bucket
 

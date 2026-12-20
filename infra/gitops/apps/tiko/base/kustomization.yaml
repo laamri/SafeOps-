@@ -14,8 +14,12 @@ resources:
   - configmap.yaml
 
   # Identity
+  - keycloak/serviceaccount.yaml
   - keycloak/keycloak.yaml
   - keycloak/keycloak-bootstrap-job.yaml
+
+  # Messages between services
+  - rabbitmq
 
   # Application microservices
   - organization-service.yaml

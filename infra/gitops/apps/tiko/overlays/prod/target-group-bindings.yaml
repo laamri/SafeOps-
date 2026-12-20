@@ -1,0 +1,23 @@
+# Puts the pods behind the public load balancer, which Terraform creates with HTTPS, the WAF and the host names
+# (infra/terraform/edge). The target groups are found by name, so there is no account id in Git.
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata:
+  name: frontend
+spec:
+  serviceRef:
+    name: frontend
+    port: 8080
+  targetGroupName: tiko-frontend
+  targetType: ip
+---
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata:
+  name: keycloak
+spec:
+  serviceRef:
+    name: keycloak
+    port: 8080
+  targetGroupName: tiko-keycloak
+  targetType: ip

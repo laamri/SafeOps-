@@ -1,23 +1,24 @@
-$patch: replace
+# Merge production values into the named ConfigMap without replacing the resource identity.
 apiVersion: v1
 kind: ConfigMap
 metadata:
   name: tiko-config
+  namespace: tiko
 data:
   # Public application addresses
-  TIKO_PORTAL_HOST: "tiko.example.com"
-  TIKO_PORTAL_ORIGIN: "https://tiko.example.com"
-  TIKO_FRONTEND_ORIGINS: "https://tiko.example.com"
+  TIKO_PORTAL_HOST: "maw3id.lat"
+  TIKO_PORTAL_ORIGIN: "https://maw3id.lat"
+  TIKO_FRONTEND_ORIGINS: "https://maw3id.lat"
 
   # Multi-tenant domains
-  TIKO_TENANT_DOMAIN: "tiko.example.com"
+  TIKO_TENANT_DOMAIN: "maw3id.lat"
   TIKO_TENANT_SCHEME: "https"
   TIKO_TENANT_PORT: ""
   TIKO_TENANT_EDGE_URL: ""
 
   # Keycloak public address
-  TIKO_AUTH_ORIGIN: "https://auth.tiko.example.com"
-  PROVIDER_JWT_ISSUER: "https://auth.tiko.example.com/realms/tiko"
+  TIKO_AUTH_ORIGIN: "https://auth.maw3id.lat"
+  PROVIDER_JWT_ISSUER: "https://auth.maw3id.lat/realms/tiko"
 
   # RDS PostgreSQL databases
   QUEUE_DB_NAME: "tiko"
@@ -25,23 +26,12 @@ data:
   PLATFORM_DB_NAME: "platform"
   KEYCLOAK_DB_NAME: "keycloak"
 
-  # Replace RDS_ENDPOINT with the actual RDS endpoint
-  QUEUE_JDBC_URL: "jdbc:postgresql://RDS_ENDPOINT:5432/tiko?sslmode=require"
-  APPOINTMENTS_JDBC_URL: "jdbc:postgresql://RDS_ENDPOINT:5432/appointments?sslmode=require"
-  PLATFORM_JDBC_URL: "jdbc:postgresql://RDS_ENDPOINT:5432/platform?sslmode=require"
-  KEYCLOAK_JDBC_URL: "jdbc:postgresql://RDS_ENDPOINT:5432/keycloak?sslmode=require"
-
-  # Amazon MQ - RabbitMQ
-  # Host only, without protocol or port
-  RABBITMQ_HOST: "AMAZON_MQ_BROKER_ENDPOINT"
-  RABBITMQ_PORT: "5671"
-
   # Amazon SES SMTP
   TIKO_SMTP_HOST: "email-smtp.eu-north-1.amazonaws.com"
   TIKO_SMTP_PORT: "587"
   TIKO_SMTP_AUTH: "true"
   TIKO_SMTP_STARTTLS: "true"
-  TIKO_MAIL_FROM: "no-reply@maw3idi.gcdste"
+  TIKO_MAIL_FROM: "no-reply@maw3id.lat"
 
   # Payments
   PLATFORM_PAYMENTS_PROVIDER: "stripe"

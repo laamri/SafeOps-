@@ -49,8 +49,14 @@ public class Purge {
                             SELECT m.user_subject FROM membership m WHERE m.organization_id = ?
                             AND NOT EXISTS (SELECT 1 FROM membership o WHERE o.user_subject = m.user_subject AND o.organization_id <> m.organization_id)""")
                     .param(id).query(String.class).list();
-            for (String table : List.of("membership_site", "email_verification", "signup_session", "email_outbox", "notification_log")) {
-                jdbc.sql("DELETE FROM " + table + " WHERE organization_id = ?").param(id).update();
+            // written out per table: nothing but bound parameters is ever added to a query
+            for (String delete : List.of(
+                    "DELETE FROM membership_site WHERE organization_id = ?",
+                    "DELETE FROM email_verification WHERE organization_id = ?",
+                    "DELETE FROM signup_session WHERE organization_id = ?",
+                    "DELETE FROM email_outbox WHERE organization_id = ?",
+                    "DELETE FROM notification_log WHERE organization_id = ?")) {
+                jdbc.sql(delete).param(id).update();
             }
             jdbc.sql("DELETE FROM membership WHERE organization_id = ?").param(id).update();
             jdbc.sql("DELETE FROM site WHERE organization_id = ?").param(id).update();

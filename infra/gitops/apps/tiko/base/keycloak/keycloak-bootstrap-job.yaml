@@ -1,13 +1,19 @@
 # Brings the tiko realm to the expected state (keycloak-bootstrap.sh, idempotent). It sets the
 # two client secrets from tiko-secrets, so the gateway and organization-service read them from the
 # same Secret: no file hand-off and no Kubernetes API access for this Job.
-# A Job's pod template cannot change: delete the Job before re-applying a changed version.
+# A Job's pod template cannot change: Argo CD deletes the old Job and runs it again at each sync. With
+# kubectl, delete the Job before re-applying a changed version.
 apiVersion: batch/v1
 kind: Job
 metadata:
   name: keycloak-bootstrap
+  annotations:
+    argocd.argoproj.io/hook: Sync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
 spec:
   backoffLimit: 3
+  # Argo CD waits for this Job: without a limit, a missing secret would block every later synchronisation
+  activeDeadlineSeconds: 900
   template:
     metadata:
       labels:
@@ -58,12 +64,6 @@ spec:
               valueFrom: {secretKeyRef: {name: tiko-secrets, key: TIKO_SMTP_USER}}
             - name: TIKO_SMTP_PASSWORD
               valueFrom: {secretKeyRef: {name: tiko-secrets, key: TIKO_SMTP_PASSWORD}}
-            # the script also writes the secrets it read back to files, as for compose:
-            # here they stay in this pod's memory and disappear with it
-            - name: OUT_DIR
-              value: /tmp/gateway
-            - name: PLATFORM_OUT_DIR
-              value: /tmp/platform
           volumeMounts:
             - name: scripts
               mountPath: /scripts
