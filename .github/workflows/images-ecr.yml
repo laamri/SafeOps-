@@ -44,7 +44,7 @@ jobs:
       commit: ${{ steps.commit.outputs.sha }}
       images: ${{ steps.copy.outputs.images }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.BASE_BRANCH }}
           fetch-depth: 0
@@ -129,7 +129,7 @@ jobs:
       # With the default token, GitHub runs no workflow on the pull request. GITOPS_TOKEN (optional) lets the checks run.
       GH_TOKEN: ${{ secrets.GITOPS_TOKEN || github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ env.BASE_BRANCH }}
           token: ${{ secrets.GITOPS_TOKEN || github.token }}
