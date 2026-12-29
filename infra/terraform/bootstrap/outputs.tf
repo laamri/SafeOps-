@@ -28,3 +28,8 @@ output "domain_name_servers" {
   description = "The 4 name servers to enter at the registrar (custom DNS); empty without domain_name"
   value       = try(aws_route53_zone.main[0].name_servers, [])
 }
+
+output "image_repository_urls" {
+  description = "URL of each ECR repository, where the CI pushes the images"
+  value       = { for name, repository in aws_ecr_repository.image : name => repository.repository_url }
+}

@@ -12,6 +12,12 @@ data "terraform_remote_state" "network" {
   }
 }
 
+# The volumes of the pods (RabbitMQ) are created by the EBS driver, which leaves them in clear unless told
+# otherwise: encrypt every new volume of the Region.
+resource "aws_ebs_encryption_by_default" "this" {
+  enabled = true
+}
+
 module "eks" {
   # checkov:skip=CKV_TF_1: registry module pinned to an exact version
   source  = "terraform-aws-modules/eks/aws"

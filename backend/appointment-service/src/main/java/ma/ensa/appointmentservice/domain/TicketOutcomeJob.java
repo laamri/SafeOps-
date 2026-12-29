@@ -10,6 +10,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -72,6 +73,6 @@ public class TicketOutcomeJob {
             appointments.flush();
             return count;
         }));
-        return closed == null ? 0 : closed;
+        return Objects.requireNonNullElse(closed, 0);
     }
 }

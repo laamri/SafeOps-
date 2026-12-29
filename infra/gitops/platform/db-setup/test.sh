@@ -47,7 +47,7 @@ aws secretsmanager put-secret-value --secret-id "$master_secret" --secret-string
 for entry in $databases; do aws secretsmanager create-secret --name "tiko/db/${entry%%:*}" >/dev/null; done
 
 # ---- PostgreSQL under the RDS host name, TLS required
-docker exec -i --user 0 "$id-moto" python - <<'PY'
+docker exec -i --user 0 -e TEST_PG_HOST="$host" "$id-moto" python - <<'PY'
 import datetime, os
 from cryptography import x509
 from cryptography.hazmat.primitives import hashes, serialization
@@ -57,7 +57,7 @@ key = ec.generate_private_key(ec.SECP256R1())
 name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "db-setup-test")])
 now = datetime.datetime.now(datetime.timezone.utc)
 cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key())
-        .serial_number(1).not_valid_before(now - datetime.timedelta(days=1))
+        .serial_number(1).add_extension(x509.SubjectAlternativeName([x509.DNSName(os.environ["TEST_PG_HOST"])]), critical=False).not_valid_before(now - datetime.timedelta(days=1))
         .not_valid_after(now + datetime.timedelta(days=1)).sign(key, hashes.SHA256()))
 open("/tls/server.crt", "wb").write(cert.public_bytes(serialization.Encoding.PEM))
 open("/tls/server.key", "wb").write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
@@ -66,7 +66,10 @@ for path in ("/tls/server.crt", "/tls/server.key"):
 PY
 docker run -d --name "$id-pg" --network "$id" --network-alias "$host" -v "$id-tls:/tls:ro" \
   -e POSTGRES_PASSWORD=superuser-not-used-by-the-job -e MASTER_PASSWORD="$master_password" "$pg_image" \
-  -c ssl=on -c ssl_cert_file=/tls/server.crt -c ssl_key_file=/tls/server.key >/dev/null
+  -c ssl=on -c ssl_cert_file=/tls/server.crt -c ssl_key_file=/tls/server.key \
+  -c log_statement=none -c log_min_duration_statement=-1 -c log_min_duration_sample=-1 \
+  -c log_statement_sample_rate=0 -c log_min_error_statement=panic -c log_parameter_max_length=0 \
+  -c log_parameter_max_length_on_error=0 -c log_error_verbosity=terse >/dev/null
 for _ in $(seq 60); do docker exec "$id-pg" pg_isready -q -h 127.0.0.1 && break; sleep 1; done
 docker exec -i "$id-pg" psql -U postgres -q -v ON_ERROR_STOP=1 <<'SQL'
 \getenv master_password MASTER_PASSWORD
@@ -81,10 +84,10 @@ fetch() {
   docker run "${locked[@]}" "${aws_env[@]}" -e HOME=/work -e DB_INSTANCE=tiko -e SECRET_PREFIX=tiko/db \
     -e DATABASES="${1:-$databases}" --entrypoint bash "$aws_image" /scripts/fetch-logins.sh
 }
-create() { docker run "${locked[@]}" -e PGSSLMODE=require "$pg_image" bash /scripts/create-databases.sh; }
+create() { docker run "${locked[@]}" -v "$id-tls:/tls:ro" -e PGSSLROOTCERT=/tls/server.crt -e PGSSLMODE=verify-full "$pg_image" bash /scripts/create-databases.sh; }
 secret() { aws secretsmanager get-secret-value --secret-id "tiko/db/$1" --query SecretString --output text; }
 as() { # <secret key> <database> <sql>: query with the login stored in Secrets Manager
-  docker run --rm --network "$id" -e PGSSLMODE=require -e PGHOST="$host" -e PGUSER="$(user_of "$1")" -e PGPASSWORD="$(password_of "$1")" \
+  docker run --rm --network "$id" -v "$id-tls:/tls:ro" -e PGSSLROOTCERT=/tls/server.crt -e PGSSLMODE=verify-full -e PGHOST="$host" -e PGUSER="$(user_of "$1")" -e PGPASSWORD="$(password_of "$1")" \
     "$pg_image" psql -d "$2" -qAt -v ON_ERROR_STOP=1 -c "$3" 2>&1
 }
 password_of() { secret "$1" | sed 's/.*"password":"\([^"]*\)".*/\1/'; }
@@ -121,7 +124,8 @@ check "no password in the job log" "0" "$(grep -cF -e "$master_password" -f <(ec
 echo "== second run"
 second=$(fetch && create) || { echo "$second"; echo "FAIL  second run"; exit 1; }
 check "secrets left unchanged" "4" "$(grep -c ': unchanged' <<<"$second")"
-check "passwords kept" "$passwords" "$(for entry in $databases; do password_of "${entry%%:*}"; done)"
+[ "$passwords" = "$(for entry in $databases; do password_of "${entry%%:*}"; done)" ] && kept=true || kept=false
+check "passwords kept" true "$kept"
 check "data kept" "1" "$(as platform platform "SELECT count(*) FROM kept")"
 
 echo "== failure"

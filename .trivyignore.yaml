@@ -1,0 +1,111 @@
+# Trivy ignore file: IaC misconfigurations.
+# Passed to the trivy-fs job with `trivyignores:` in .github/workflows/ci-dev.yml.
+#
+# Rules for this file:
+#   - one entry per check, with the reason in `statement` and a review date in
+#     `expired_at`;
+#   - `paths` keeps every exception on the file where the finding is reported,
+#     so our own Terraform keeps being scanned for the same checks;
+#   - an expired entry makes the scan fail again on purpose: decide again then,
+#     do not push the date without looking at the finding.
+#
+# Both entries below are reported inside the EKS registry module that Trivy
+# downloads while scanning (terraform-aws-modules/eks/aws, pinned to 21.30.2 in
+# infra/terraform/platform/eks.tf), not in a file written here.
+
+misconfigurations:
+  - id: AVD-AWS-0040
+    paths:
+      - "**/terraform-aws-modules/eks/aws/main.tf"
+    statement: >-
+      Public access to the Kubernetes API is deliberate and already restricted:
+      infra/terraform/platform/eks.tf sets endpoint_public_access_cidrs to
+      var.api_allowed_cidrs, whose validation refuses an empty list and any
+      block larger than /16, so the endpoint is never open to the Internet. The
+      check reads endpoint_public_access alone and cannot see that restriction.
+      Closing the public endpoint would need a VPN, a bastion or SSM port
+      forwarding before anyone can run kubectl (docs/acces-eks.md).
+    expired_at: 2027-06-30
+
+  - id: AVD-AWS-0104
+    paths:
+      - "**/terraform-aws-modules/eks/aws/node_groups.tf"
+    statement: >-
+      Rule "egress_all" of the node security group, created by the module itself
+      (var.node_security_group_enable_recommended_rules, default true). The nodes
+      sit in the private subnets and reach ECR, the EKS API, STS and the package
+      repositories through the NAT gateway; setting that variable to false would
+      also drop the recommended ingress rules of the module (cluster to node
+      webhooks on 8443/9443). Narrowing the egress needs VPC endpoints for ECR,
+      S3, STS, EKS and CloudWatch, each billed per hour and per AZ.
+    expired_at: 2027-06-30
+
+  # --- Kustomize patches of the prod overlay -------------------------------
+  # These files are strategic-merge fragments: they carry the env of the
+  # production environment and nothing else. Trivy reads each one as a whole
+  # Deployment, so it reports the hardening that lives in the base
+  # (infra/gitops/apps/tiko/base: runAsNonRoot, runAsUser 10001, seccomp
+  # RuntimeDefault, readOnlyRootFilesystem, capabilities drop ALL) as missing.
+  # The rendered manifests keep being checked: Argo CD applies base + overlay,
+  # and the CD workflow passes `kubectl kustomize` output to kubeconform.
+  - id: AVD-KSV-0014
+    paths:
+      - "infra/gitops/apps/tiko/overlays/*/patches/*.yaml"
+    statement: >-
+      Kustomize patch, not a deployable manifest: readOnlyRootFilesystem is set
+      on every container of infra/gitops/apps/tiko/base and the patch does not
+      touch securityContext.
+    expired_at: 2027-06-30
+
+  - id: AVD-KSV-0118
+    paths:
+      - "infra/gitops/apps/tiko/overlays/*/patches/*.yaml"
+    statement: >-
+      Kustomize patch, not a deployable manifest: the pod and container
+      securityContext are set in infra/gitops/apps/tiko/base and the patch only
+      adds environment variables.
+    expired_at: 2027-06-30
+
+  # --- Wazuh agent (CYBER-633) ---------------------------------------------
+  # A host IDS: it watches the files of the node it runs on. The same
+  # exceptions are already listed in the "Platform requirements" table of
+  # infra/gitops/security/wazuh-agent/README.md (Pod Security, Kyverno).
+  - id: AVD-KSV-0014
+    paths:
+      - "infra/gitops/security/wazuh-agent/manifests/daemonset.yaml"
+    statement: >-
+      The agent writes its state under /var/ossec (queue, logs, rotated client
+      key), so its root filesystem cannot be read-only. The host is mounted
+      read-only under /host, and the container is not privileged.
+    expired_at: 2027-06-30
+
+  - id: AVD-KSV-0118
+    paths:
+      - "infra/gitops/security/wazuh-agent/manifests/daemonset.yaml"
+    statement: >-
+      The s6 init of the official wazuh-agent image runs as root (runAsUser 0,
+      privileged false) to read the files of the node; file integrity of /etc,
+      /usr/bin and /usr/sbin is the point of this DaemonSet.
+    expired_at: 2027-06-30
+
+  - id: AVD-KSV-0121
+    paths:
+      - "infra/gitops/security/wazuh-agent/manifests/daemonset.yaml"
+    statement: >-
+      The hostPath mounts are the subject of the check performed by the agent:
+      /etc, /usr/bin, /usr/sbin and /var/log are mounted read-only under /host,
+      and /var/lib/wazuh-agent/client.keys keeps the agent key across restarts
+      so a restarted pod does not enroll a duplicate agent.
+    expired_at: 2027-06-30
+
+  # --- Wazuh manager instance (CYBER-633) ----------------------------------
+  - id: AVD-AWS-0104
+    paths:
+      - "infra/terraform/modules/wazuh/security_groups.tf"
+    statement: >-
+      Outbound HTTPS only (TCP 443), to reach packages.wazuh.com, the Amazon
+      Linux repositories, SSM and Secrets Manager through the NAT gateway. The
+      destinations are the variable https_egress_cidr_blocks: narrowing them
+      needs VPC endpoints for SSM, Secrets Manager and S3 plus a proxy for the
+      rest (documented in the README of the module). Nothing is open inbound.
+    expired_at: 2027-06-30

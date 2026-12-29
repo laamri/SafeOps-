@@ -2,6 +2,12 @@
 # to api-gateway:8888, so the browser needs no CORS. The Keycloak address is built into the image
 # (VITE_KEYCLOAK_URL): build it with TIKO_AUTH_ORIGIN.
 apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: sa-frontend
+automountServiceAccountToken: false
+---
+apiVersion: v1
 kind: Service
 metadata:
   name: frontend
@@ -31,6 +37,7 @@ spec:
         app.kubernetes.io/name: frontend
         role: frontend
     spec:
+      serviceAccountName: sa-frontend
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
@@ -76,6 +83,7 @@ spec:
             httpGet:
               path: /
               port: http
+            initialDelaySeconds: 15
             periodSeconds: 15
             timeoutSeconds: 3
       volumes:

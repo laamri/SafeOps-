@@ -1,0 +1,52 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: cloud-us4-injection-check
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 300
+  template:
+    metadata:
+      labels: {app: cloud-us4-validation}
+    spec:
+      serviceAccountName: cloud-us4-validation
+      automountServiceAccountToken: false
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: check
+          # Existing local/public image digest; no image build/push for this story.
+          image: alpine@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+          stdin: true
+          stdinOnce: true
+          tty: false
+          command: [/bin/sh, -ec]
+          args:
+            - |
+              set +x
+              set +v
+              [ "${#TIKO_CONTEXT_KEY}" -eq 64 ] || exit 1
+              case "$TIKO_CONTEXT_KEY" in *[!0-9a-f]*) exit 1;; esac
+              # The verifier attaches without a TTY and supplies the AWS value over stdin.
+              # read does not echo; neither value enters arguments, files or logs.
+              IFS= read -r expected
+              [ "$TIKO_CONTEXT_KEY" = "$expected" ] || exit 1
+              unset TIKO_CONTEXT_KEY expected
+              printf 'CLOUD_US4_INJECTION_OK\n'
+          env:
+            - name: TIKO_CONTEXT_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: cloud-us4-validation
+                  key: TIKO_CONTEXT_KEY
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources:
+            requests: {cpu: 10m, memory: 8Mi}
+            limits: {cpu: 100m, memory: 32Mi}

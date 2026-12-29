@@ -12,8 +12,3 @@ output "kubeconfig_command" {
   description = "Command that gives kubectl access to the cluster"
   value       = "aws eks update-kubeconfig --name ${module.eks.cluster_name} --region ${var.region}"
 }
-
-output "image_repository_urls" {
-  description = "URL of each ECR repository, for the CI and the image tags of the manifests"
-  value       = { for name, repository in aws_ecr_repository.image : name => repository.repository_url }
-}

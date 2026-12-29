@@ -12,34 +12,14 @@ data "terraform_remote_state" "network" {
   }
 }
 
-# ---------------------------------------------------------------- encryption key
-
-data "aws_iam_policy_document" "data_key" {
-  # checkov:skip=CKV_AWS_109: AWS default key policy, access is then granted through IAM
-  # checkov:skip=CKV_AWS_111: AWS default key policy, access is then granted through IAM
-  # checkov:skip=CKV_AWS_356: in a key policy, "*" means this key only
-  statement {
-    sid       = "AccountAdministersKeyThroughIam"
-    actions   = ["kms:*"]
-    resources = ["*"]
-
-    principals {
-      type        = "AWS"
-      identifiers = ["arn:${data.aws_partition.current.partition}:iam::${data.aws_caller_identity.current.account_id}:root"]
-    }
+# The independent secrets root survives this RDS stack and the EKS cluster.
+data "terraform_remote_state" "secrets" {
+  backend = "s3"
+  config = {
+    bucket = "${var.project}-tfstate-${data.aws_caller_identity.current.account_id}"
+    key    = "secrets/terraform.tfstate"
+    region = var.region
   }
-}
-
-resource "aws_kms_key" "data" {
-  description             = "Encrypts the ${var.project} database and its passwords"
-  enable_key_rotation     = true
-  deletion_window_in_days = 7
-  policy                  = data.aws_iam_policy_document.data_key.json
-}
-
-resource "aws_kms_alias" "data" {
-  name          = "alias/${var.project}-data"
-  target_key_id = aws_kms_key.data.key_id
 }
 
 # ---------------------------------------------------------------- database
@@ -73,6 +53,25 @@ resource "aws_db_parameter_group" "postgres" {
     value = "1"
   }
 
+  # Preserve error events but omit SQL/bind text that can contain ALTER ROLE passwords.
+  # Reviewed tradeoff: less query-text diagnostics, no change to persistent resources.
+  dynamic "parameter" {
+    for_each = {
+      log_statement                     = "none"
+      log_min_duration_statement        = "-1"
+      log_min_duration_sample           = "-1"
+      log_statement_sample_rate         = "0"
+      log_min_error_statement           = "panic"
+      log_parameter_max_length          = "0"
+      log_parameter_max_length_on_error = "0"
+      log_error_verbosity               = "terse"
+    }
+    content {
+      name  = parameter.key
+      value = parameter.value
+    }
+  }
+
   lifecycle {
     create_before_destroy = true
   }
@@ -94,12 +93,12 @@ resource "aws_db_instance" "postgres" {
   allocated_storage = 20
   storage_type      = "gp3"
   storage_encrypted = true
-  kms_key_id        = aws_kms_key.data.arn
+  kms_key_id        = data.terraform_remote_state.secrets.outputs.kms_key_arn
 
   # the master password is generated and stored in Secrets Manager by RDS: Terraform never sees it
   username                      = "${var.project}_admin"
   manage_master_user_password   = true
-  master_user_secret_kms_key_id = aws_kms_key.data.key_id
+  master_user_secret_kms_key_id = data.terraform_remote_state.secrets.outputs.kms_key_id
 
   multi_az               = false
   publicly_accessible    = false
@@ -116,18 +115,4 @@ resource "aws_db_instance" "postgres" {
   deletion_protection      = false
   skip_final_snapshot      = true
   delete_automated_backups = true
-}
-
-# ---------------------------------------------------------------- one secret per service
-
-# Empty shells: the setup job generates each password and writes it here, so no value is in the code or in
-# the state. recovery_window_in_days = 0, otherwise the next apply fails because the name is still taken.
-resource "aws_secretsmanager_secret" "database" {
-  # checkov:skip=CKV2_AWS_57: the passwords live as long as the environment, which is destroyed after each session
-  for_each = var.databases
-
-  name                    = "${var.project}/db/${each.key}"
-  description             = "Login of the ${each.value.name} database, written by the setup job"
-  kms_key_id              = aws_kms_key.data.arn
-  recovery_window_in_days = 0
 }

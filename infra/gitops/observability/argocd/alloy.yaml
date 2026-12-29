@@ -21,7 +21,7 @@ spec:
         releaseName: alloy
         valueFiles:
           - $values/infra/gitops/observability/values/alloy.yaml
-    - repoURL: https://github.com/QuantumByte2007/SafeOps-.git
+    - repoURL: https://github.com/laamri/SafeOps-.git
       # HEAD = the default branch of the repository.
       targetRevision: HEAD
       ref: values

@@ -23,7 +23,7 @@ spec:
         valueFiles:
           - $values/infra/gitops/security/falco/values/falco-values.yaml
           - $values/infra/gitops/security/falco/values/falco-tiko-rules.yaml
-    - repoURL: https://github.com/QuantumByte2007/SafeOps-.git
+    - repoURL: https://github.com/laamri/SafeOps-.git
       # HEAD = the default branch of the repository. REPLACE_ME if the team deploys from another branch.
       targetRevision: HEAD
       ref: values

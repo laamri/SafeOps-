@@ -9,30 +9,7 @@ spec:
         - name: appointment-service
           env:
             # RDS
+            - name: DB_HOST
+              valueFrom: {secretKeyRef: {name: tiko-secrets, key: DB_HOST}}
             - name: SPRING_DATASOURCE_URL
-              valueFrom:
-                configMapKeyRef:
-                  name: tiko-config
-                  key: APPOINTMENTS_JDBC_URL
-
-            # Amazon MQ
-            - name: SPRING_RABBITMQ_HOST
-              valueFrom:
-                configMapKeyRef:
-                  name: tiko-config
-                  key: RABBITMQ_HOST
-
-            - name: SPRING_RABBITMQ_PORT
-              valueFrom:
-                configMapKeyRef:
-                  name: tiko-config
-                  key: RABBITMQ_PORT
-
-            - name: SPRING_RABBITMQ_USERNAME
-              valueFrom:
-                secretKeyRef:
-                  name: tiko-secrets
-                  key: RABBITMQ_USER
-
-            - name: SPRING_RABBITMQ_SSL_ENABLED
-              value: "true"
+              value: jdbc:postgresql://$(DB_HOST):5432/appointments?sslmode=verify-full&sslrootcert=/etc/tiko/rds/eu-north-1-bundle.pem

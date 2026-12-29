@@ -60,20 +60,3 @@ variable "enable_irsa" {
   type        = bool
   default     = false
 }
-
-variable "image_repositories" {
-  description = "One ECR repository per image, named <project>/<image>"
-  type        = set(string)
-  default = [
-    "api-gateway",
-    "appointment-service",
-    "estimation-service",
-    "frontend",
-    "notification-service",
-    "onboarding-service",
-    "organization-service",
-    "queue-service",
-    "ticket-service",
-    "user-service",
-  ]
-}

@@ -19,6 +19,21 @@ data "aws_iam_policy_document" "setup_job_trust" {
       variable = "aws:SourceAccount"
       values   = [data.aws_caller_identity.current.account_id]
     }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/eks-cluster-name"
+      values   = [coalesce(var.eks_cluster_name, var.project)]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/kubernetes-namespace"
+      values   = [local.setup_job_name]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestTag/kubernetes-service-account"
+      values   = [local.setup_job_name]
+    }
   }
 }
 
@@ -34,25 +49,39 @@ data "aws_iam_policy_document" "setup_job" {
     actions = ["secretsmanager:GetSecretValue"]
     resources = concat(
       [aws_db_instance.postgres.master_user_secret[0].secret_arn],
-      [for secret in aws_secretsmanager_secret.database : secret.arn],
+      [for key in keys(var.databases) : data.terraform_remote_state.secrets.outputs.database_secret_arns[key]],
     )
   }
 
   statement {
     sid       = "WriteServicePasswords"
     actions   = ["secretsmanager:PutSecretValue"]
-    resources = [for secret in aws_secretsmanager_secret.database : secret.arn]
+    resources = [for key in keys(var.databases) : data.terraform_remote_state.secrets.outputs.database_secret_arns[key]]
+  }
+
+  statement {
+    sid       = "DistinguishEmptyFromMalformedServiceSecrets"
+    actions   = ["secretsmanager:DescribeSecret", "secretsmanager:ListSecretVersionIds"]
+    resources = [for key in keys(var.databases) : data.terraform_remote_state.secrets.outputs.database_secret_arns[key]]
   }
 
   statement {
     sid       = "UseTheKeyThroughSecretsManager"
     actions   = ["kms:Decrypt", "kms:GenerateDataKey"]
-    resources = [aws_kms_key.data.arn]
+    resources = [data.terraform_remote_state.secrets.outputs.kms_key_arn]
 
     condition {
       test     = "StringEquals"
       variable = "kms:ViaService"
       values   = ["secretsmanager.${var.region}.amazonaws.com"]
+    }
+    condition {
+      test     = "StringEquals"
+      variable = "kms:EncryptionContext:SecretARN"
+      values = concat(
+        [aws_db_instance.postgres.master_user_secret[0].secret_arn],
+        [for key in keys(var.databases) : data.terraform_remote_state.secrets.outputs.database_secret_arns[key]],
+      )
     }
   }
 }

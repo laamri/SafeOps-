@@ -1,0 +1,9 @@
+# Local hooks. Install once:  pip install pre-commit && pre-commit install
+# Run on all files:           pre-commit run --all-files
+repos:
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      # Scans the staged changes only, with the repository's rules and allowlist.
+      - id: gitleaks
+        args: ["--config=.gitleaks.toml"]

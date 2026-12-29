@@ -416,6 +416,7 @@ services:
         VITE_KEYCLOAK_URL: ${TIKO_AUTH_ORIGIN:-http://localhost:${KEYCLOAK_PORT}}
         VITE_KEYCLOAK_REALM: tiko
         VITE_KEYCLOAK_CLIENT_ID: frontend
+        VITE_PORTAL_HOST: ${TIKO_PORTAL_HOST:-localhost}
     ports:
       - "127.0.0.1:${FRONTEND_PORT}:8080"
     tmpfs:

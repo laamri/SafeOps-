@@ -70,3 +70,34 @@ Run the same check locally after `bash e2e/run.sh`:
 grep -ralE 'Authorization: Bearer [A-Za-z0-9._~+/-]{20,}|eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}' \
   e2e/playwright-report e2e/test-results || echo "no credentials in artifacts"
 ```
+
+## Images in ECR and GitOps pull requests (CYBER-629)
+
+`.github/workflows/images-ecr.yml` runs after each successful `ci-dev` run on `develop` (push or manual run):
+
+1. For each image of the prod overlay, it looks for `ghcr.io/<owner>/safeops:<image>-<commit>`. An image that
+   `ci-dev` did not build for this commit is skipped.
+2. It copies the image unchanged into the permanent ECR repository `tiko/<image>`, tag `<commit>` (40 characters).
+   Same manifest and digest: the image deployed is the one Trivy scanned. ECR tags are immutable, so an image already
+   there is left as it is.
+3. It opens a pull request to `develop` that changes only the `newTag` lines of those images in
+   `infra/gitops/apps/tiko/overlays/prod/kustomization.yaml` (`.github/scripts/set_image_tags.py`). Argo CD deploys
+   the new versions once the pull request is merged.
+
+The registry address contains the account id: the workflow masks it in the logs and never writes it in Git; Argo CD
+adds it (`infra/terraform/gitops/applications.tf`). `config-service` and `eureka-server` have no Deployment in the
+overlay, so they are not copied.
+
+To fill ECR the first time, run `ci-dev` manually on `develop` with every service and the frontend; `images-ecr` then
+follows. To promote a commit again, run `images-ecr` manually with its full commit id.
+
+Needed:
+
+- The ECR repositories of `infra/terraform/bootstrap` (applied), and the secrets `AWS_ACCESS_KEY_ID` and
+  `AWS_SECRET_ACCESS_KEY` of the CI user (`docs/aws-setup.md`, A2-4).
+- Settings > Actions > General: "Allow GitHub Actions to create and approve pull requests".
+- Optional secret `GITOPS_TOKEN` (fine-grained token, Contents and Pull requests write on this repository only).
+  Without it, the pull request is opened with the default token and GitHub runs no workflow on it, so the required
+  checks of `develop` never report.
+
+Test of the tag script: `python -m unittest discover -s .github/scripts -p "test_*.py"`.

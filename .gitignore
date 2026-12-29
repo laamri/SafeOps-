@@ -4,10 +4,19 @@
 **/target/
 node_modules/
 dist/
+
+evidence/
+*.log
+security-lab/*
+!security-lab/hardening/
+security-lab/hardening/*
+!security-lab/hardening/harden-kind.ps1
+!security-lab/hardening/harden_kind.py
+!security-lab/hardening/validate_kind.py
+!security-lab/hardening/test_harden_kind.py
+
 test-results/
 playwright-report/
-
-
 
 /.idea/
 /backend/profile-notification-service/

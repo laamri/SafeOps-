@@ -1,0 +1,18 @@
+# Findings accepted after review, one fingerprint per line
+# (<commit>:<file>:<rule>:<line>, printed by gitleaks itself).
+# Read the finding before adding a line here: a real credential is rotated and
+# removed from the history, never ignored.
+#
+# docs/validation/A3-8-*: output of the sealed-secrets check run against the
+# local kind cluster (CYBER-63x, A3-8). The values are Kubernetes object UIDs
+# of the Secret and the SealedSecret -- the identifiers the check compares to
+# prove the Secret was replaced and its owner kept. They name objects of a
+# cluster that no longer exists, grant nothing, and the "Secret" in the field
+# name is what makes the generic-api-key rule fire on their entropy.
+603870c0edc8717c200dd27a1efbbf06218feca6:docs/validation/A3-8-2026-12-09-poc.txt:generic-api-key:66
+603870c0edc8717c200dd27a1efbbf06218feca6:docs/validation/A3-8-2026-12-09-poc.txt:generic-api-key:67
+a2c2cc4280bdae2beac0286c922a330b7ad6ef9f:docs/validation/A3-8-2026-12-09.txt:generic-api-key:17
+a2c2cc4280bdae2beac0286c922a330b7ad6ef9f:docs/validation/A3-8-2026-12-09.txt:generic-api-key:18
+a2c2cc4280bdae2beac0286c922a330b7ad6ef9f:docs/validation/A3-8-2026-12-09.txt:generic-api-key:22
+a2c2cc4280bdae2beac0286c922a330b7ad6ef9f:docs/validation/A3-8-2026-12-09.txt:generic-api-key:87
+a2c2cc4280bdae2beac0286c922a330b7ad6ef9f:docs/validation/A3-8-2026-12-09.txt:generic-api-key:88

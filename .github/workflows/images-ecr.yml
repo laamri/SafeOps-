@@ -1,0 +1,167 @@
+name: images-ecr
+
+# CYBER-629. Once ci-dev has published the images of a develop commit on ghcr.io, copy them unchanged (same digest,
+# already scanned by Trivy) into the permanent ECR repositories of bootstrap, then open the GitOps pull request that
+# writes their version in the prod overlay. Argo CD deploys them once the pull request is merged.
+# The registry address contains the account id: it is masked in the logs and never written in Git.
+on:
+  workflow_run:
+    workflows: [ci-dev]
+    types: [completed]
+    branches: [develop]
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: "Commit de develop (40 caractères) dont les images ghcr.io sont à copier dans ECR"
+        required: true
+
+permissions:
+  contents: read
+
+# one promotion at a time: the pull requests are opened in commit order
+concurrency:
+  group: images-ecr
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: eu-north-1
+  BASE_BRANCH: develop
+  OVERLAY: infra/gitops/apps/tiko/overlays/prod/kustomization.yaml
+
+jobs:
+  promote:
+    name: copy to ECR
+    # a pull request publishes nothing; a failed ci-dev may have stopped before some images
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      contains(fromJSON('["push", "workflow_dispatch"]'), github.event.workflow_run.event))
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      commit: ${{ steps.commit.outputs.sha }}
+      images: ${{ steps.copy.outputs.images }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE_BRANCH }}
+          fetch-depth: 0
+
+      - name: Commit to promote (only from develop)
+        id: commit
+        env:
+          FROM_RUN: ${{ github.event.workflow_run.head_sha }}
+          FROM_INPUT: ${{ inputs.commit }}
+        run: |
+          set -euo pipefail
+          sha="${FROM_INPUT:-$FROM_RUN}"
+          [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::commit invalide : $sha"; exit 1; }
+          git merge-base --is-ancestor "$sha" "origin/$BASE_BRANCH" ||
+            { echo "::error::$sha n'est pas dans $BASE_BRANCH : rien n'est copié"; exit 1; }
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+
+      - name: AWS credentials (CI user, push to tiko/* only)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+          mask-aws-account-id: true
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Copy the images of the commit into ECR
+        id: copy
+        env:
+          SHA: ${{ steps.commit.outputs.sha }}
+          OWNER: ${{ github.repository_owner }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: |
+          set -euo pipefail
+          account=$(aws sts get-caller-identity --query Account --output text)
+          echo "::add-mask::$account"
+          registry="$account.dkr.ecr.$AWS_REGION.amazonaws.com"
+          source="ghcr.io/${OWNER,,}/safeops"
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$ACTOR" --password-stdin
+          aws ecr get-login-password | docker login "$registry" -u AWS --password-stdin
+
+          {
+            echo "### Images du commit \`${SHA::7}\`"
+            echo ""
+            echo "| Image | ECR |"
+            echo "|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          copied=()
+          # the images of the overlay: the services without a Deployment (config, eureka) are not deployed
+          for image in $(python .github/scripts/set_image_tags.py "$OVERLAY" --list); do
+            if ! docker buildx imagetools inspect "$source:$image-$SHA" >/dev/null 2>&1; then
+              echo "| $image | pas construite pour ce commit |" >> "$GITHUB_STEP_SUMMARY"
+              continue
+            fi
+            found=$(aws ecr batch-get-image --repository-name "tiko/$image" --image-ids "imageTag=$SHA" \
+              --query 'length(images)' --output text) ||
+              { echo "::error::dépôt ECR tiko/$image illisible : bootstrap est-il appliqué ?"; exit 1; }
+            if [ "$found" = 1 ]; then
+              echo "| $image | déjà présente |" >> "$GITHUB_STEP_SUMMARY"
+            else
+              # same manifest and digest as on ghcr.io: the image scanned by ci-dev is the one deployed
+              docker buildx imagetools create --tag "$registry/tiko/$image:$SHA" "$source:$image-$SHA"
+              echo "| $image | copiée |" >> "$GITHUB_STEP_SUMMARY"
+            fi
+            copied+=("$image")
+          done
+          echo "images=${copied[*]}" >> "$GITHUB_OUTPUT"
+
+  gitops-pr:
+    name: GitOps pull request
+    needs: promote
+    if: needs.promote.outputs.images != ''
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+    env:
+      SHA: ${{ needs.promote.outputs.commit }}
+      IMAGES: ${{ needs.promote.outputs.images }}
+      # With the default token, GitHub runs no workflow on the pull request. GITOPS_TOKEN (optional) lets the checks run.
+      GH_TOKEN: ${{ secrets.GITOPS_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.BASE_BRANCH }}
+          token: ${{ secrets.GITOPS_TOKEN || github.token }}
+
+      - name: Write the versions in the prod overlay (newTag only)
+        run: |
+          # shellcheck disable=SC2086 # one argument per image
+          python .github/scripts/set_image_tags.py "$OVERLAY" "$SHA" $IMAGES
+
+      - name: Open the pull request
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- "$OVERLAY"; then
+            echo "Les versions de $IMAGES sont déjà dans $BASE_BRANCH."
+            exit 0
+          fi
+          branch="gitops/images-${SHA::7}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$branch"
+          git add -- "$OVERLAY"
+          git commit -q -m "gitops(prod): images ${SHA::7} (${IMAGES// /, })"
+          # the branch belongs to this workflow: a new run for the same commit replaces it
+          git push --force origin "$branch"
+          if [ "$(gh pr list --head "$branch" --state open --json number --jq length)" != 0 ]; then
+            echo "Pull request already open for $branch."
+            exit 0
+          fi
+          gh pr create --base "$BASE_BRANCH" --head "$branch" \
+            --title "gitops(prod): images ${SHA::7}" \
+            --body "$(printf '%s\n' \
+              "Versions written by the \`images-ecr\` workflow (CYBER-629)." "" \
+              "- Commit: $SHA" \
+              "- Images copied into ECR, unchanged from ghcr.io (same digest, scanned by ci-dev): ${IMAGES// /, }" "" \
+              "Only \`newTag\` changes in \`$OVERLAY\`. Argo CD deploys these versions once this pull request is merged.")"

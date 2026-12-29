@@ -32,6 +32,7 @@ spec:
         app.kubernetes.io/name: postgres
         role: database
     spec:
+      serviceAccountName: sa-postgres
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
@@ -67,35 +68,62 @@ spec:
             - name: POSTGRES_DB
               value: postgres
             - name: POSTGRES_USER
-              valueFrom: {secretKeyRef: {name: tiko-secrets, key: POSTGRES_USER}}
+              valueFrom:
+                secretKeyRef:
+                  name: tiko-secrets
+                  key: POSTGRES_USER
             - name: POSTGRES_PASSWORD
-              valueFrom: {secretKeyRef: {name: tiko-secrets, key: POSTGRES_PASSWORD}}
+              valueFrom:
+                secretKeyRef:
+                  name: tiko-secrets
+                  key: POSTGRES_PASSWORD
             - name: POSTGRES_INITDB_ARGS
               value: --auth-host=scram-sha-256
             - name: QUEUE_DB_NAME
-              valueFrom: {configMapKeyRef: {name: tiko-config, key: QUEUE_DB_NAME}}
+              valueFrom:
+                configMapKeyRef:
+                  name: tiko-config
+                  key: QUEUE_DB_NAME
             - name: QUEUE_DB_USER
-              valueFrom: {secretKeyRef: {name: tiko-secrets, key: QUEUE_DB_USER}}
+              valueFrom:
+                secretKeyRef:
+                  name: tiko-secrets
+                  key: QUEUE_DB_USER
             - name: QUEUE_DB_PASSWORD
-              valueFrom: {secretKeyRef: {name: tiko-secrets, key: QUEUE_DB_PASSWORD}}
+              valueFrom:
+                secretKeyRef:
+                  name: tiko-secrets
+                  key: QUEUE_DB_PASSWORD
             - name: APPOINTMENTS_DB_NAME
-              valueFrom: {configMapKeyRef: {name: tiko-config, key: APPOINTMENTS_DB_NAME}}
+              valueFrom:
+                configMapKeyRef:
+                  name: tiko-config
+                  key: APPOINTMENTS_DB_NAME
             - name: APPOINTMENTS_DB_USER
-              valueFrom: {secretKeyRef: {name: tiko-secrets, key: APPOINTMENTS_DB_USER}}
+              valueFrom:
+                secretKeyRef:
+                  name: tiko-secrets
+                  key: APPOINTMENTS_DB_USER
             - name: APPOINTMENTS_DB_PASSWORD
-              valueFrom: {secretKeyRef: {name: tiko-secrets, key: APPOINTMENTS_DB_PASSWORD}}
-            - name: PLATFORM_DB_NAME
-              valueFrom: {configMapKeyRef: {name: tiko-config, key: PLATFORM_DB_NAME}}
-            - name: PLATFORM_DB_USER
-              valueFrom: {secretKeyRef: {name: tiko-secrets, key: PLATFORM_DB_USER}}
-            - name: PLATFORM_DB_PASSWORD
-              valueFrom: {secretKeyRef: {name: tiko-secrets, key: PLATFORM_DB_PASSWORD}}
-            - name: KEYCLOAK_DB_NAME
-              valueFrom: {configMapKeyRef: {name: tiko-config, key: KEYCLOAK_DB_NAME}}
-            - name: KEYCLOAK_DB_USER
-              valueFrom: {secretKeyRef: {name: tiko-secrets, key: KEYCLOAK_DB_USER}}
-            - name: KEYCLOAK_DB_PASSWORD
-              valueFrom: {secretKeyRef: {name: tiko-secrets, key: KEYCLOAK_DB_PASSWORD}}
+              valueFrom:
+                secretKeyRef:
+                  name: tiko-secrets
+                  key: APPOINTMENTS_DB_PASSWORD
+            - name: PROFILES_DB_NAME
+              valueFrom:
+                configMapKeyRef:
+                  name: tiko-config
+                  key: PROFILES_DB_NAME
+            - name: PROFILES_DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: tiko-secrets
+                  key: PROFILES_DB_USER
+            - name: PROFILES_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: tiko-secrets
+                  key: PROFILES_DB_PASSWORD
           volumeMounts:
             - name: data
               mountPath: /var/lib/postgresql/data

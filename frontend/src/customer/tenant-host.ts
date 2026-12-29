@@ -6,8 +6,8 @@ export type TenantHost = { slug: string; name: string; logoUrl?: string; color?:
 let lookup: Promise<TenantHost | null> | null = null;
 
 /** The provider's portal (localhost, the Tiko domain itself) serves no single organization. */
-export function onPortal(hostname = window.location.hostname) {
-  return hostname === 'localhost' || hostname === '127.0.0.1';
+export function onPortal(hostname = window.location.hostname, portalHost = import.meta.env.VITE_PORTAL_HOST) {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || (!!portalHost && hostname === portalHost.trim().toLowerCase());
 }
 
 /**

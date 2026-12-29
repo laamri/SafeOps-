@@ -1,0 +1,26 @@
+# Code owners: GitHub asks the owner of each changed path to review the pull request.
+# The LAST matching rule wins, so general rules come first and exceptions after them.
+#
+# Placeholders: replace each @GITHUB_USERNAME_<NAME> with the person's real GitHub username
+# (and give them write access), otherwise GitHub ignores the rule.
+# Paths without a rule here (backend/, frontend/, docs/, ...) have no required owner.
+
+# --- Terraform (AWS infrastructure): Maryam --------------------------------------------
+/infra/terraform/                    @GITHUB_USERNAME_MARYAM
+# Secrets Manager shells: Sayfeddine
+/infra/terraform/**/secrets.tf       @GITHUB_USERNAME_SAYFEDDINE
+# Amazon SES (e-mail): Amine
+/infra/terraform/**/ses.tf           @GITHUB_USERNAME_AMINE
+# Wazuh SIEM: Hiba
+/infra/terraform/wazuh/              @GITHUB_USERNAME_HIBA
+
+# --- GitOps (Argo CD desired state) -----------------------------------------------------
+/infra/gitops/apps/                  @GITHUB_USERNAME_AYA
+/infra/gitops/platform/              @GITHUB_USERNAME_AYA
+# External Secrets Operator: Sayfeddine
+/infra/gitops/**/external-secrets/   @GITHUB_USERNAME_SAYFEDDINE
+# Observability (LGTM, Alloy, Falco, Kyverno...): Hiba
+/infra/gitops/observability/         @GITHUB_USERNAME_HIBA
+
+# --- CI/CD ------------------------------------------------------------------------------
+/.github/workflows/                  @GITHUB_USERNAME_AMINE

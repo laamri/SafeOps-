@@ -27,16 +27,17 @@ class ResourceHoursController {
     public void save(@PathVariable String kind, @PathVariable UUID id, @RequestBody Input input) {
         var caller = TenantContextHolder.require().requireRole(TenantContext.ORG_ADMIN);
         if (!TenantContext.ORG_ADMIN.equals(caller.role())) throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN");
-        String table = switch (kind) {
-            case "counters" -> "organization_counter";
-            case "services" -> "organization_service_definition";
+        // the whole query per kind, so nothing from the request ever reaches the text of a query
+        String sql = switch (kind) {
+            case "counters" -> "UPDATE organization_counter SET opens_at=?, closes_at=? WHERE organization_id=? AND id=?";
+            case "services" -> "UPDATE organization_service_definition SET opens_at=?, closes_at=? WHERE organization_id=? AND id=?";
             default -> throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND");
         };
         if ((input.opensAt() == null) != (input.closesAt() == null)
                 || (input.opensAt() != null && !input.opensAt().isBefore(input.closesAt()))) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID");
         }
-        int changed = jdbc.sql("UPDATE " + table + " SET opens_at=?, closes_at=? WHERE organization_id=? AND id=?")
+        int changed = jdbc.sql(sql)
                 .params(input.opensAt(), input.closesAt(), UUID.fromString(caller.organizationId()), id).update();
         if (changed == 0) throw new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND");
     }
