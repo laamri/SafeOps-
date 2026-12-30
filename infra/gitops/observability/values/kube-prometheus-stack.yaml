@@ -55,8 +55,7 @@ prometheus:
     storageSpec:
       volumeClaimTemplate:
         spec:
-          # REPLACE_ME if the EBS CSI StorageClass has another name (infra/gitops/platform).
-          storageClassName: gp3
+          # No storageClassName: the default class of the EBS CSI add-on is used (infra/terraform/platform/eks.tf).
           accessModes: ["ReadWriteOnce"]
           resources:
             requests:

@@ -69,6 +69,9 @@ References: [ESO AWS authentication](https://external-secrets.io/latest/provider
 [EKS Pod Identity trust conditions](https://docs.aws.amazon.com/eks/latest/userguide/pod-id-role.html),
 [Terraform secret metadata](https://registry.terraform.io/providers/hashicorp/aws/latest/docs/resources/secretsmanager_secret).
 
+CYBER-632 adds a seventh container, `tiko/observability/grafana-admin` (`observability.tf`, not applied yet). It is not
+in `eso_secret_arns`, and `observability` has its own namespaced `SecretStore`: the store of `tiko` is unchanged.
+
 ## Before touching AWS
 
 1. Accept the invitation to the existing Tiko project; do not create another account.

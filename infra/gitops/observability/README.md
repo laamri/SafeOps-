@@ -5,7 +5,8 @@ Cluster observability for Tiko on EKS, deployed by Argo CD (automated sync, prun
 
 Jira: CYBER-632 (this folder: metrics, logs, traces, alerts, dashboards), CYBER-633 (Falco, Falcosidekick, Wazuh agents: not started)
 
-Status: written, not deployed. The services do not expose metrics or traces yet (see "Contract").
+Status: written, not deployed. Prometheus and Grafana have no placeholder left; Loki, Tempo and Alloy still do.
+The services expose metrics; traces are off (`OTEL_SDK_DISABLED: "true"` in the application ConfigMap).
 
 ## What runs here (namespace `observability`)
 
@@ -31,7 +32,7 @@ Grafana ─► Prometheus, Loki, Tempo        Alertmanager ─► receiver "null
 |---|---|
 | `argocd/` | One Argo CD Application per component. Pick them up from the app-of-apps in `infra/gitops/platform`. |
 | `values/` | Helm values, one file per chart |
-| `manifests/secrets/` | `ExternalSecret` for the Grafana admin (wave -1) |
+| `manifests/secrets/` | `SecretStore` of this namespace and `ExternalSecret` for the Grafana admin (wave -1) |
 | `manifests/config/` | 10 ServiceMonitors (9 services + RabbitMQ), the `PrometheusRule` with 5 alerts, 10 dashboards (wave 1) |
 
 Sync order (sync waves, effective under an app-of-apps):
@@ -49,6 +50,28 @@ kubectl -n observability port-forward svc/kps-prometheus 9090:9090     # http://
 ```
 
 Grafana login: the `grafana-admin` Secret, synced by External Secrets from AWS Secrets Manager.
+
+## First installation: Prometheus and Grafana only
+
+Order matters: there is no app-of-apps, so wait for each step before the next one.
+
+1. Merge this folder into the default branch: Argo CD reads `HEAD` on GitHub.
+2. Apply the persistent root `infra/terraform/secrets` (reviewed plan: one new container, nothing destroyed).
+3. In the AWS console, Secrets Manager > `tiko/observability/grafana-admin`, write the JSON
+   `{"username": "...", "password": "..."}`. Never in Git, a tfvars file or a command line.
+4. Start the session (`infra/terraform/session.sh up`). On a cluster already running, apply `infra/terraform/platform`
+   instead: ESO gets the right to read this secret from `observability-secrets.tf`.
+5. Install, from the root of the repository:
+
+```sh
+kubectl apply -f infra/gitops/observability/argocd/observability-secrets.yaml
+kubectl -n observability wait --for=condition=Ready externalsecret/grafana-admin --timeout=3m
+kubectl apply -f infra/gitops/observability/argocd/kube-prometheus-stack.yaml   # wait for Healthy
+kubectl apply -f infra/gitops/observability/argocd/observability-config.yaml
+```
+
+The Loki and Tempo data sources answer with an error until those two are installed.
+The Prometheus volume is deleted with the cluster by `session.sh down`.
 
 ## Alerts (`manifests/config/prometheusrule-tiko.yaml`)
 
@@ -70,7 +93,7 @@ The default kube-prometheus-stack dashboards are also loaded.
 
 ## Contract with the apps (`infra/gitops/apps`, services in `backend/`)
 
-Until these are done, the ServiceMonitor targets are DOWN and the service dashboards are empty. This is expected.
+Metrics (Services, pods, Spring Boot, RabbitMQ) are done in `infra/gitops/apps/tiko/base`; tracing is not active yet.
 
 | Who | What |
 |---|---|
@@ -92,10 +115,9 @@ organization-service, queue-service, ticket-service, user-service.
 | S3 buckets `REPLACE_ME-loki-*`, `REPLACE_ME-tempo` | `values/loki.yaml`, `values/tempo.yaml` | `infra/terraform` |
 | AWS region `REPLACE_ME-aws-region` | same | team decision |
 | IRSA role ARNs `arn:aws:iam::REPLACE_ME_ACCOUNT_ID:role/REPLACE_ME-*` | same | `infra/terraform/platform` (IAM roles for pods) |
-| `replace-me-cluster-secret-store`, `REPLACE_ME/observability/grafana-admin` | `manifests/secrets/externalsecret-grafana-admin.yaml` | `infra/gitops/platform` (External Secrets), Secrets Manager |
 | `REPLACE_ME-cluster` | `values/alloy.yaml` (log label) | environment name |
 | AppProject `default` | `argocd/*.yaml` | `infra/gitops/platform` |
-| StorageClass `gp3` | values | EBS CSI driver (`infra/gitops/platform`) |
+| StorageClass `gp3` | `values/loki.yaml`, `values/tempo.yaml` | not created by the repository: remove the name to use the default class, as Prometheus does |
 
 IAM policy needed per role: `s3:ListBucket` on the bucket, `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject` on its objects.
 
